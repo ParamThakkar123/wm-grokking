@@ -1,0 +1,208 @@
+% ICWM 2027 submission draft. Max 9 pages + references/appendix, >= 10pt,
+% single-blind (author names included). Replace this preamble with the official
+% ICWM style file when it is published. Build: latexmk -pdf main.tex
+% Format check: pdftotext main.pdf - | head   (must be searchable text)
+%
+% RULE FOR THIS DRAFT: every number in Sections 4-8 comes from results/ (written
+% by `python -m wm_grokking.summarize`). Until then the text says \todo{...}.
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx,hyperref,xcolor}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\graphicspath{{../results/}}
+
+\title{Do World Models Grok Physics?}
+\author{\todo{Author names and affiliations (single-blind: names are included)}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\todo{Write last, from the frozen numbers (Dec 12). State: world models trained on
+next-step prediction first replay memorised trajectories and only later learn the
+transition rule; what controls the delay; planning only works after it; whether
+this holds for IRIS and DreamerV3. If the pilot shows no grokking, switch to the
+fallback framing ``Simulators or Search Engines? Memorization in World Models''.}
+\end{abstract}
+
+\section{Introduction}
+% The Phase-1 AI screen reads page 1: the claim must be in the first paragraph.
+\todo{First paragraph states the claim, conditional on the results: ``World models
+first memorise their training trajectories and only later learn the transition
+rules of their environment; planning with the model works only after this
+transition.''}
+
+A world model predicts how an environment evolves in response to actions. Whether
+such a model has learned the \emph{dynamics} or has memorised the trajectories it
+was trained on is hard to tell from its training loss or from one-step accuracy on
+familiar data: both look good in either case. We study this question in
+environments whose transition rules are exact, so ``the model has learned the
+rule'' can be measured exactly, and we follow it over the course of training.
+
+\paragraph{Contributions.} \todo{Final list, after results. Candidates (see
+docs/related\_work\_notes.md for what is and is not new):}
+\begin{itemize}
+\item To our knowledge, the first systematic study of delayed generalisation
+  (grokking) in action-conditioned world models.
+\item A replay probe that measures memorisation directly (switching the actions
+  of a training trajectory partway through), with a null baseline.
+\item What controls the delay: dataset size, data diversity (many layouts vs.\ many
+  episodes per layout), weight decay, model size and architecture.
+\item Planning on new layouts as the practical consequence.
+\item Validation on IRIS and DreamerV3 trained world-model-only on the same data.
+\end{itemize}
+
+\section{Related work}
+\paragraph{Grokking.} Delayed generalisation after fitting the training data has
+been studied mostly on algorithmic tasks. Kataria (arXiv:2609.10657) fits scaling
+laws for the grokking time on modular arithmetic and reports a weight-decay phase
+boundary and weight-norm compression; rank compression (arXiv:2610.35112) and
+weight-norm delay laws (arXiv:2606.13753) are proposed indicators; spectral theory
+links weight decay to feature learning (arXiv:2609.26679). We measure these known
+indicators in a new domain rather than claiming them as new.
+\todo{Add the classic grokking references (Power et al.\ 2022; Nanda et al.\ 2023; Liu et al.\ 2022) with full bibliographic entries.}
+
+\paragraph{Learning cellular automata and grid dynamics.} Guo and Liu
+(arXiv:2609.39604) show that conventional world models fail to learn cellular
+automata from pixels, with high per-pixel but low rollout accuracy, and that
+transformers either leave a marginal-predictor plateau early or never do. Their
+models infer rules in context from unlimited fresh data; we learn one fixed rule
+in the weights from a \emph{finite} training set, which is what makes a
+memorisation phase possible, and we study what controls the delay and what it
+means for planning. Learning Life is sensitive to inductive bias
+(arXiv:2606.23587).
+
+\paragraph{Generalisation and memorisation in world models.} Video world models can
+fit their training lengths without tracking hidden state (arXiv:2608.30692); probes
+recover state variables from IRIS and DIAMOND (arXiv:2603.21546). Memorisation
+audits in generative models need calibrated nulls (arXiv:2610.00251), which our
+replay probe provides. \todo{Read and add 2610.26844, 2609.33030, 2609.32322 (planning vs.\ prediction error) before citing; currently judged from abstracts only.}
+
+\section{Setup}
+\subsection{Environments with exact rules}
+\textbf{E1 Interactive Life.} Conway's Game of Life (B3/S23) on a $16\times16$
+torus. Each step the agent flips one cell or does nothing (257 actions); then the
+Life rule runs: $s_{t+1} = \mathrm{life}(\mathrm{flip}(s_t, a_t))$.
+
+\textbf{E2 Push-world.} Standard Sokoban rules on $10\times10$ grids with two boxes:
+four moves, the agent pushes at most one box, no pulls, and off-grid counts as
+wall. Rewards follow gym-sokoban ($-0.1$ per step, $\pm1$ per box on/off a target,
+$+10$ on solving).
+
+Each environment has an exact batched transition function, a Gymnasium interface,
+and a renderer that draws every cell as a solid block, so rendered frames decode
+back to grids exactly (needed to score pixel world models).
+
+\subsection{Data and splits}
+Training trajectories have 32 steps. Life actions flip a random cell with
+probability $0.5$ (half of the flips next to live cells); Push-world actions follow
+box-to-target steering with probability $0.7$ and are random otherwise. Every
+split is checked for zero overlap with training:
+(i) \emph{same layouts, new action sequences}; (ii) \emph{new layouts};
+(iii) a \emph{rule probe} of local configurations never seen in training: in
+Push-world, four (direction, under-agent, cell ahead, cell beyond) configurations
+that the training policy never produces, each seen in other directions; in Life,
+cells whose $5\times5$ post-flip neighbourhood never occurs in training (all
+$3\times3$ neighbourhoods do occur at this grid size, so a $3\times3$ hold-out is
+not possible without biasing the data; see Appendix~\ref{app:life-probe}).
+\todo{Dataset sizes, from data/sweep manifests.}
+
+\subsection{Models}
+Our main model is the dynamics core of a world model: it learns
+$s_{t+1} = f(s_t, a_t)$ and supports one-step prediction, multi-step simulation and
+planning. The encoder is not needed because the grid is the exact state.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lll}\toprule
+Part & Dreamer / IRIS & Our main model \\\midrule
+Encoder: observation to state & CNN, VAE or tokenizer & not needed: the grid is the exact state\\
+Dynamics: $(s_t,a_t)\to s_{t+1}$ & RSSM (Dreamer) or transformer (IRIS) & transformer\\
+Heads: reward, episode end & small MLPs & added for Push-world\\\bottomrule
+\end{tabular}
+\caption{The main model is the dynamics core of standard world models.}
+\end{table}
+
+\textbf{Transformer (main).} IRIS-style with a perfect tokenizer: one token per cell
+plus one action token, learned positions, pre-LN, predicting every cell's next code
+in parallel (the rule is deterministic, so this loses nothing against IRIS's
+token-by-token decoding). 2--6 layers, width 128--256.
+\textbf{CNN (comparison).} A residual CNN with a local inductive bias; circular
+padding for Life, wall padding for Push-world.
+\textbf{Validation.} IRIS and Dreamer trained world-model-only on the rendered frames
+of the same episodes, through torchwm (world model only, no RL). torchwm's offline
+\texttt{dreamer-wm} task supports Dreamer V1/V2 only; DreamerV3 is trained offline
+through a thin task around torchwm's \texttt{DreamerV3} class (see
+docs/validation.md). Default weight decay: IRIS transformer 0.01 (autoencoder none),
+Dreamer V2 none, DreamerV3 none; each is also run with weight decay added.
+\todo{State the IRIS configuration actually used: the default IRIS runs at about
+0.1 steps/s on the development GPU, so either A100-class compute or a reduced IRIS
+configuration (reported as such).}
+
+Training: next-step cross-entropy (plus reward and episode-end losses in
+Push-world), AdamW ($\beta=(0.9,0.98)$), warm-up then constant learning rate,
+\todo{steps} steps, checkpoints on a log scale.
+
+\subsection{Measurements}
+\begin{enumerate}
+\item \textbf{Training accuracy}: exact next-grid accuracy on training transitions.
+\item \textbf{Rule accuracy}: exact accuracy on the rule probe and on new layouts.
+\item \textbf{Copy rate (replay probe)}: from step $k=16$ of a training trajectory, the
+  actions are replaced by different ones and the model is rolled out. Over steps
+  where the memorised continuation and the true one differ, the copy rate is the
+  fraction of steps whose prediction equals the memorised continuation. Its null
+  is the same probe on trajectories the model never saw.
+\item \textbf{Rollout accuracy} at 1, 8 and 32 steps on new layouts.
+\item \textbf{Internal measures}: weight norm; effective rank of cell features per
+  layer; linear probes for rule features (Life: live-neighbour count; Push-world:
+  the cell ahead of the agent, cells that change), scored by balanced accuracy.
+\end{enumerate}
+A run \emph{fits} at the first step from which training accuracy stays $\ge 0.99$,
+and \emph{groks} at the first step from which rule-probe and new-layout accuracy
+both stay $\ge 0.95$.
+
+\section{World models grok}\label{sec:grok}
+\todo{Figure 1 (results/fig1\_curves.pdf): training accuracy, rule accuracy and copy
+rate over training on a log scale, for the pilot E1 configuration.}
+% \begin{figure}[t]\centering\includegraphics[width=.6\linewidth]{fig1_curves}\caption{...}\end{figure}
+
+\section{What controls it}
+\todo{Figure 2 (fig2\_phase\_transformer.pdf): phase diagram of dataset size $\times$
+weight decay with the grokking delay, both environments; data diversity and model
+size results.}
+
+\section{Why it matters: planning}
+\todo{Figure 3 (fig3\_planning.pdf): planning success on new Push-world layouts
+(BFS over imagined rollouts; levels generated by reverse play, optimal length
+4--12) over training, aligned with the grokking step.}
+
+\section{Grokking in standard world models}
+\todo{Figure 5: IRIS and Dreamer curves next to the main model, default settings and
+with weight decay.}
+
+\section{Mechanism}
+\todo{Figure 4 (fig4\_arch.pdf): transformer vs.\ CNN grokking steps; linear-probe
+accuracy over training; effect of D4 augmentation (note: augmentation makes the
+Push-world probe configurations seen in rotation, so it is reported as an
+intervention, not a probe result).}
+
+\section{Limitations}
+Our environments are small, fully observable and have exact discrete rules; the
+main model reads the exact state, so it has no perception problem. What carries
+over to large video world models with learned tokenizers, partial observability
+and stochastic dynamics is not shown here; the IRIS and Dreamer runs test only the
+first of these. \todo{Expand with results-specific limitations.}
+
+\bibliographystyle{plain}
+% \bibliography{refs}  % todo: refs.bib with full entries for every cited arXiv id
+
+\appendix
+\section{Why the Life rule probe uses $5\times5$ neighbourhoods}\label{app:life-probe}
+On a $16\times16$ grid with 32-step trajectories, all 512 $3\times3$ neighbourhoods
+occur in training. Only the rarest can be held out by rejecting trajectories; all of
+them die at the next step (so ``predict dead'' passes the probe), and filtering them
+rejects about 90\% of rollouts, which biases the training distribution. We therefore
+probe cells whose $5\times5$ neighbourhood is unseen while the $3\times3$ rule inside
+it has been seen, and check all 512 $3\times3$ patterns as a sanity probe.
+
+\end{document}

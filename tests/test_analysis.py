@@ -1,0 +1,137 @@
+"""Planning (step 6), internal measures (3.5), analyze.py and summarize.py."""
+
+import json
+
+import numpy as np
+import pytest
+import torch
+
+from wm_grokking import analyze, summarize, train as T
+from wm_grokking.data import generate as G
+from wm_grokking.data.dataset import env_info
+from wm_grokking.envs import life as L
+from wm_grokking.envs import pushworld as P
+from wm_grokking.eval import internals as I
+from wm_grokking.eval import planning as PL
+from wm_grokking.models import build_model
+
+
+# ------------------------------------------------------------------ planning
+
+def test_pull_is_undone_by_a_push():
+    rng = np.random.default_rng(0)
+    for _ in range(200):
+        g = PL.solved_layout(rng)
+        for _ in range(10):
+            d = int(rng.integers(4))
+            m = PL.pull(g, d)
+            if m is None:
+                continue
+            P.validate_state(m)
+            back = {0: 1, 1: 0, 2: 3, 3: 2}[d]
+            assert np.array_equal(P.transition(m, back), g)
+            g = m
+
+
+def test_planning_set_and_planners():
+    ps = PL.make_planning_set(8, seed=1)
+    assert ((ps.optimal >= 4) & (ps.optimal <= 12)).all()
+    for g in ps.levels:
+        P.validate_state(g)
+        assert not P.is_solved(g)
+    exact = PL.evaluate_planning(PL.exact_step, ps)
+    assert exact == {"plan_found": 1.0, "plan_success": 1.0, "plan_length_ratio": 1.0}
+    copy = PL.evaluate_planning(lambda s, a: s.copy(), ps)
+    assert copy["plan_success"] == 0.0
+
+
+def test_planning_excludes_training_walls():
+    ps = PL.make_planning_set(3, seed=2)
+    walls = {(g == P.WALL).tobytes() for g in ps.levels}
+    ps2 = PL.make_planning_set(3, seed=2, exclude_layouts=walls)
+    assert not walls & {(g == P.WALL).tobytes() for g in ps2.levels}
+
+
+# ----------------------------------------------------------------- internals
+
+def test_life_targets_explain_the_rule():
+    info = env_info("life", 16, 16)
+    rng = np.random.default_rng(0)
+    s = (rng.random((20, 16, 16)) < 0.3).astype(np.uint8)
+    a = rng.integers(0, 257, 20)
+    s1 = L.transition(s, a)
+    t = I.rule_targets(info, s, a, s1)
+    nb, alive = t["neighbours"], t["alive"]
+    assert np.array_equal((nb == 3) | (alive & (nb == 2)), s1.reshape(20, -1).astype(bool))
+
+
+def test_pushworld_ahead_target():
+    info = env_info("pushworld", 3, 6)
+    g = P.parse_level(["######", "#@$. #", "######"])
+    t = I.rule_targets(info, g[None], np.array([P.RIGHT]), P.transition(g, P.RIGHT)[None])
+    assert t["ahead"].reshape(3, 6)[1, 2] and t["ahead"].sum() == 1
+    assert t["changes"].sum() == 3
+
+
+def test_effective_rank():
+    rng = np.random.default_rng(0)
+    low = rng.normal(size=(500, 3)) @ rng.normal(size=(3, 64))
+    assert I.effective_rank(low) <= 3.01
+    assert I.effective_rank(rng.normal(size=(500, 64))) > 40
+
+
+@pytest.mark.parametrize("kind", ["transformer", "cnn"])
+def test_internals_keys(kind):
+    info = env_info("life", 16, 16)
+    m = build_model(kind, info, width=16, layers=2, heads=2)
+    rng = np.random.default_rng(0)
+    s = (rng.random((16, 16, 16)) < 0.3).astype(np.uint8)
+    a = rng.integers(0, 257, 16)
+    res = I.internals(m, info, s, a, L.transition(s, a), "cpu")
+    assert res["n_layers_probed"] == 2
+    assert {"erank/L0", "erank/L1", "probe/neighbours/L1", "probe/alive/L0"} <= set(res)
+
+
+def test_cnn_features_match_grid():
+    info = env_info("pushworld", 10, 10)
+    m = build_model("cnn", info, width=8, layers=3)
+    o = m(torch.zeros(2, 10, 10, dtype=torch.long), torch.zeros(2, dtype=torch.long), return_features=True)
+    assert [f.shape for f in o["features"]] == [(2, 100, 8)] * 3
+
+
+# --------------------------------------------------------- analyze/summarize
+
+@pytest.fixture(scope="module")
+def push_run(tmp_path_factory):
+    data = tmp_path_factory.mktemp("push")
+    spec = G.PushSpec(probe_per_config=3)
+    sizes = G.SplitSizes(n_train_layouts=8, seqs_per_layout=2, n_test_same=4,
+                         n_test_new_layouts=4, n_replay=2)
+    G.write_splits(spec, G.build_splits(spec, sizes, seed=0), data)
+    runs = tmp_path_factory.mktemp("runs")
+    out = runs / "pushworld_cnn_n8_wd0.1_s0"
+    T.main(["--data", str(data), "--out", str(out), "--model", "cnn", "--width", "16",
+            "--layers", "2", "--steps", "30", "--batch", "16", "--warmup", "5",
+            "--eval-start", "10", "--evals-per-decade", "3", "--ckpts-per-decade", "2",
+            "--device", "cpu", "--quiet", "--n-train", "8"])
+    return runs, out
+
+
+def test_analyze_and_summarize(push_run, tmp_path):
+    runs, out = push_run
+    analyze.main([str(out), "--planning", "3", "--device", "cpu", "--n-probe", "32"])
+    rows = [json.loads(x) for x in (out / "analysis.jsonl").read_text().splitlines()]
+    assert rows and all("plan_success" in r and "erank/L0" in r for r in rows)
+    n = len(rows)
+    analyze.main([str(out), "--planning", "3", "--device", "cpu", "--n-probe", "32"])
+    assert len((out / "analysis.jsonl").read_text().splitlines()) == n  # nothing redone
+    summarize.main(["--runs", str(runs), "--out", str(tmp_path)])
+    text = (tmp_path / "summary.csv").read_text()
+    assert "pushworld_cnn_n8_wd0.1_s0" in text
+    assert (tmp_path / "fig1_curves.png").exists() and (tmp_path / "fig3_planning.png").exists()
+
+
+def test_first_stable():
+    assert summarize.first_stable([1, 2, 3, 4], [False, True, False, True]) == 4
+    assert summarize.first_stable([1, 2, 3], [True, True, True]) == 1
+    assert summarize.first_stable([1, 2], [True, False]) is None

@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wm-grokking"
+version = "0.1.0"
+description = "Do world models grok physics? Exact-rule environments and splits (ICWM 2027)."
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26", "gymnasium>=0.29"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+train = ["torch>=2.1"]  # models, train.py, eval/metrics.py
+# torchwm is installed separately (pip install -e ../torchwm); it is optional
+# for the envs and data generation, required only for wm_grokking.integration.
+
+[tool.setuptools.packages.find]
+include = ["wm_grokking*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

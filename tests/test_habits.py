@@ -1,0 +1,176 @@
+"""Habit experiments: momentum policy, history inputs, the counterfactual swap probe."""
+
+import json
+
+import numpy as np
+import pytest
+import torch
+
+from wm_grokking import train as T
+from wm_grokking.data import generate as G
+from wm_grokking.data.dataset import env_info, load_info, load_split, read_manifest
+from wm_grokking.envs import pushworld as P
+from wm_grokking.eval import metrics as M
+from wm_grokking.models import build_model
+from wm_grokking.models.augment import D4
+
+SMALL = G.SplitSizes(n_train_layouts=12, seqs_per_layout=2, n_test_same=6,
+                     n_test_new_layouts=6, n_replay=2)
+
+
+@pytest.fixture(scope="module")
+def habit_dir(tmp_path_factory):
+    spec = G.PushSpec(policy="habit", p_repeat=0.97, probe_per_config=3)
+    out = tmp_path_factory.mktemp("habit")
+    G.write_splits(spec, G.build_splits(spec, SMALL, seed=0), out)
+    return out
+
+
+def habit_predictor(info):
+    """Ignores the action: repeats the previous move (the behaviour habit)."""
+    exact = M.exact_predictor(info)
+
+    def predict(s, a, past=None):
+        prev = a if past is None else np.where(past[:, -1] >= info.n_actions, a, past[:, -1])
+        return exact(s, prev)
+
+    return predict
+
+
+# ------------------------------------------------------------------ policy
+
+def test_momentum_policy():
+    spec = G.PushSpec(policy="habit", p_repeat=0.97)
+    r, ok = spec.rollout(spec.sample_layouts(np.random.default_rng(0), 100), np.random.default_rng(1))
+    assert ok.all()
+    moved = (r.states[:, 1:] != r.states[:, :-1]).any(axis=(2, 3))
+    assert moved.all()  # bumping into walls is never a habit
+    # where repeating the previous move would still move the agent, it repeats ~p_repeat
+    free, rep = 0, 0
+    for i in range(len(r)):
+        for t in range(1, r.actions.shape[1]):
+            prev = r.actions[i, t - 1]
+            if not np.array_equal(P.transition(r.states[i, t], prev), r.states[i, t]):
+                free += 1
+                rep += r.actions[i, t] == prev
+    assert 0.94 < rep / free <= 1.0
+
+
+def test_policy_round_trips_through_manifest(habit_dir):
+    spec = G.spec_from_manifest(read_manifest(habit_dir))
+    assert spec.policy == "habit" and spec.p_repeat == 0.97
+
+
+# ----------------------------------------------------------------- models
+
+@pytest.mark.parametrize("kind", ["transformer", "cnn"])
+@pytest.mark.parametrize("env,h", [("life", 16), ("pushworld", 10)])
+@pytest.mark.parametrize("past_actions", [False, True])
+def test_history_model_shapes(kind, env, h, past_actions):
+    info = env_info(env, h, h)
+    m = build_model(kind, info, width=16, layers=2, heads=2, history=4, past_actions=past_actions)
+    s = torch.randint(0, info.n_values, (3, 4, h, h))
+    a = torch.randint(0, info.n_actions, (3,))
+    past = torch.randint(0, info.n_actions + 1, (3, 3))
+    o = m(s, a, past, return_features=True)
+    assert o["logits"].shape == (3, h, h, info.n_values)
+    assert o["features"][-1].shape[:2] == (3, h * h)
+    assert m(s[:, -1], a)["logits"].shape == (3, h, h, info.n_values)  # single frame is padded
+
+
+def test_single_frame_model_unchanged():
+    info = env_info("pushworld", 10, 10)
+    torch.manual_seed(0)
+    m = build_model("transformer", info, width=16, layers=2, heads=2).eval()
+    s = torch.randint(0, 7, (2, 10, 10))
+    a = torch.tensor([0, 3])
+    assert torch.equal(m(s, a)["logits"], m(torch.stack([s, s], 1), a)["logits"])
+    assert set(m.state_dict()) == {k for k in m.state_dict() if not k.startswith(("frame_emb", "past"))}
+
+
+def test_history_model_uses_history():
+    info = env_info("pushworld", 10, 10)
+    torch.manual_seed(0)
+    m = build_model("cnn", info, width=16, layers=2, history=2, past_actions=True).eval()
+    s = torch.randint(0, 7, (1, 2, 10, 10))
+    a = torch.tensor([1])
+    o1 = m(s, a, torch.tensor([[0]]))["logits"]
+    o2 = m(s, a, torch.tensor([[3]]))["logits"]
+    assert not torch.allclose(o1, o2)
+
+
+# ---------------------------------------------------------------- metrics
+
+def test_episode_contexts_padding():
+    states = np.arange(2 * 4 * 1 * 1).reshape(2, 4, 1, 1).astype(np.uint8)
+    actions = np.array([[5, 6, 7], [8, 9, 10]])
+    frames, past = M.episode_contexts(states, actions, M.Hist(3, 99))
+    assert frames.shape == (6, 3, 1, 1) and past.shape == (6, 2)
+    assert frames[0, :, 0, 0].tolist() == [0, 0, 0] and past[0].tolist() == [99, 99]
+    assert frames[2, :, 0, 0].tolist() == [0, 1, 2] and past[2].tolist() == [5, 6]
+    assert frames[4, :, 0, 0].tolist() == [4, 4, 5] and past[4].tolist() == [99, 8]
+
+
+def test_exact_model_scores_perfectly_with_history(habit_dir):
+    info = load_info(habit_dir)
+    spec = G.spec_from_manifest(read_manifest(habit_dir))
+    h = M.Hist(4, info.n_actions)
+    splits = {s: load_split(habit_dir, s) for s in ("train", "test_new", "rule_probe")}
+    swaps = {"test_new": M.make_swap_set(splits["test_new"], spec, h, info.n_actions)}
+    rs = M.make_replay_switch(splits["train"], spec, 16, h=h)
+    res = M.evaluate(splits, M.exact_predictor(info), replay=rs, h=h, swaps=swaps)
+    assert res["test_new/grid_acc"] == 1.0 and res["test_new/rollout_grid_acc@32"] == 1.0
+    assert res["test_new/swap/swap_acc"] == 1.0 and res["test_new/swap/habit_rate"] == 0.0
+    assert res["test_new/swap/n"] > 20
+    assert res["replay/truth_rate"] == 1.0 and res["rule_probe/rule_exact"] == 1.0
+
+
+def test_habit_model_fails_only_the_swap_probe(habit_dir):
+    info = load_info(habit_dir)
+    spec = G.spec_from_manifest(read_manifest(habit_dir))
+    h = M.Hist(2, info.n_actions)
+    split = load_split(habit_dir, "test_new")
+    ss = M.make_swap_set(split, spec, h, info.n_actions)
+    pred = habit_predictor(info)
+    sw = M.swap_probe(ss, pred, h)
+    assert sw["swap_acc"] == 0.0 and sw["habit_rate"] == 1.0
+    # on the behaviour policy's own data it looks good: most moves are repeats
+    assert M.one_step(split, pred, h)["grid_acc"] > 0.6
+    # the swapped move never creates a held-out (rule-probe) configuration
+    enc = spec.encode(P.local_config(ss.frames[:, -1], ss.action))
+    assert not np.isin(enc, spec.holdout_enc).any()
+
+
+def test_augmentation_with_history_preserves_the_rule():
+    info = env_info("pushworld", 10, 10)
+    aug = D4(info)
+    rng = np.random.default_rng(0)
+    s0 = np.stack([P.sample_layout(rng, (10, 10)) for _ in range(32)])
+    a0 = rng.integers(0, 4, 32)
+    s1 = P.transition(s0, a0)
+    a1 = rng.integers(0, 4, 32)
+    s2 = P.transition(s1, a1)
+    ctx = torch.as_tensor(np.stack([s0, s1], 1))
+    past = torch.as_tensor(np.stack([a0], 1))
+    past[:4] = info.n_actions  # some "none"
+    gen = torch.Generator().manual_seed(1)
+    c, a, nxt, p = aug.batch(ctx, torch.as_tensor(a1), torch.as_tensor(s2), gen, past)
+    c, a, nxt, p = c.numpy(), a.numpy(), nxt.numpy(), p.numpy()
+    assert np.array_equal(P.transition(c[:, 1], a), nxt)
+    assert (p[:4] == info.n_actions).all()
+    assert np.array_equal(P.transition(c[4:, 0], p[4:, 0]), c[4:, 1])
+
+
+# ---------------------------------------------------------------- training
+
+@pytest.mark.parametrize("model", ["transformer", "cnn"])
+def test_train_with_history(habit_dir, tmp_path, model):
+    out = tmp_path / "run"
+    T.main(["--data", str(habit_dir), "--out", str(out), "--model", model, "--width", "16",
+            "--layers", "2", "--heads", "2", "--steps", "30", "--batch", "16", "--warmup", "5",
+            "--eval-start", "10", "--evals-per-decade", "2", "--device", "cpu", "--quiet",
+            "--history", "4", "--past-actions", "--augment"])
+    rows = [json.loads(x) for x in (out / "metrics.jsonl").read_text().splitlines()]
+    assert "test_new/swap/swap_acc" in rows[-1] and "train/swap/habit_rate" in rows[-1]
+    cfg = json.loads((out / "config.json").read_text())
+    assert cfg["history"] == 4 and cfg["past_actions"] is True
