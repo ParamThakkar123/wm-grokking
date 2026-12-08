@@ -1,7 +1,8 @@
 # Plan v2: Do world models learn habits before actions?
 
 Revised 2026-11-11. Supersedes the core question of `ICWM_2027_World_Models_Grokking_Plan.pdf`;
-deadlines, format and Step 9 logistics are unchanged (submit by Dec 20, deadline Dec 22 AoE).
+format and Step 9 logistics are unchanged. **Deadline: January 8, 2027 AoE** (icwm.cc/call-for-papers,
+checked 2026-12-08; this plan first said Dec 22). Dates below predate that correction.
 
 ## Core question
 

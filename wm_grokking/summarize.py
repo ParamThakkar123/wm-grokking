@@ -14,6 +14,16 @@ Definitions (all from metrics.jsonl, evaluated at log-spaced steps):
              memorise      fits, never groks
              grokking      groks at least DELAY_X times later than it fits
              immediate     groks within DELAY_X of fitting (or before)
+Habit runs (data from ``--policy habit``) also get, on held-out trajectories:
+  hold_step     first step from which test_new/grid_acc stays >= GROK
+  switch_step   first step from which moving_swap_acc stays >= GROK (the same
+                threshold, so the delay is not an artefact of unequal bars)
+  switch_delay  switch_step / hold_step
+  max_gap       largest test_new/grid_acc - moving_swap_acc, and its step
+  peak_habit    largest swap habit_rate, and its step
+Runs that predate the moving/blocked split have no switch columns. Figures 1-4
+leave habit runs out; they have their own figure.
+
 The thresholds are arguments; the CSV keeps the raw steps so they can be
 changed without re-running anything.
 
@@ -22,6 +32,8 @@ Figures (PDF + PNG in --out):
   fig2_phase       dataset size x weight decay: phase and log10 delay
   fig3_planning    planning success over steps with the grokking step marked
   fig4_arch        transformer vs CNN grokking step; probe accuracy over steps
+  fig6_habit       held-out vs swapped-action accuracy and habit rate for one
+                   run; switch delay against p_repeat
   fig5_validation  rule accuracy of IRIS / Dreamer runs (``--validation``
                    dir of runs with wmg_scores.jsonl, docs/validation.md) next
                    to main-model runs of the same env and dataset size
@@ -61,6 +73,33 @@ def rule_key(env: str) -> str:
     return f"rule_probe/{MAIN_PROBE[env]}/rule_exact"
 
 
+def habit_info(cfg: dict) -> tuple[str | None, float | None]:
+    """(policy, p_repeat); older configs lack them, so fall back to the manifest."""
+    if "policy" not in cfg:
+        p = Path(cfg["data"]) / "manifest.json"
+        cfg = json.loads(p.read_text())["spec"] if p.exists() else {}
+    policy = cfg.get("policy")
+    return policy, cfg.get("p_repeat") if policy == "habit" else None
+
+
+def habit_summary(rows: list[dict], thr: float) -> dict:
+    steps = [r["step"] for r in rows]
+    new, sw, hb = "test_new/grid_acc", "test_new/swap/moving_swap_acc", "test_new/swap/habit_rate"
+    out = dict.fromkeys(("hold_step", "switch_step", "switch_delay", "max_gap", "max_gap_step",
+                         "peak_habit", "peak_habit_step"))
+    out["hold_step"] = first_stable(steps, [r[new] >= thr for r in rows])
+    if any(hb in r for r in rows):
+        pk = max(rows, key=lambda r: r.get(hb, -1))
+        out |= {"peak_habit": pk[hb], "peak_habit_step": pk["step"]}
+    if all(sw in r for r in rows):
+        out["switch_step"] = first_stable(steps, [r[sw] >= thr for r in rows])
+        gap = max(rows, key=lambda r: r[new] - r[sw])
+        out |= {"max_gap": gap[new] - gap[sw], "max_gap_step": gap["step"]}
+        if out["hold_step"] and out["switch_step"]:
+            out["switch_delay"] = out["switch_step"] / out["hold_step"]
+    return out
+
+
 def summarise_run(run: Path, fit: float, grok: float, delay_x: float) -> dict | None:
     cfg_p = run / "config.json"
     rows = read_jsonl(run / "metrics.jsonl")
@@ -85,6 +124,10 @@ def summarise_run(run: Path, fit: float, grok: float, delay_x: float) -> dict | 
                 key=lambda r: r["step"])
     plan_step = first_stable([r["step"] for r in an], [r["plan_success"] >= 0.5 for r in an]) if an else None
     last = rows[-1]
+    policy, p_repeat = habit_info(cfg)
+    habit = habit_summary(rows, grok)
+    if policy != "habit":
+        habit = dict.fromkeys(habit)
     return {
         "run": run.name, "env": env, "model": cfg["model"], "n_train": cfg["n_train_episodes"],
         "n_layouts": cfg.get("n_train_layouts"), "per_layout": cfg.get("per_layout"),
@@ -101,6 +144,8 @@ def summarise_run(run: Path, fit: float, grok: float, delay_x: float) -> dict | 
         "plan_step": plan_step,
         "final_plan_success": an[-1]["plan_success"] if an else None,
         "final_rollout32": last.get("test_new/rollout_grid_acc@32"),
+        "policy": policy, "p_repeat": p_repeat, "history": cfg.get("history", 1),
+        "past_actions": cfg.get("past_actions", False), **habit,
     }
 
 
@@ -265,6 +310,65 @@ def fig_validation(val_dir: Path, rows: list[dict], runs_dir: Path, out: Path) -
     plt.close(fig)
 
 
+SERIES = ("#2a78d6", "#1baf7a", "#eb6834")  # categorical: held-out, swapped, habit
+WD_BLUES = ("#86b6ef", "#2a78d6", "#104281", "#0d366b")  # ordered: light to dark with weight decay
+INK, GRID = "#52514e", "#e1e0d9"
+
+
+def fig_habit(rows: list[dict], runs_dir: Path, out: Path, curve_run: str | None = None) -> None:
+    """Left: one run's held-out vs swapped-action accuracy. Right: switch delay."""
+    done = [r for r in rows if r["switch_delay"] and r["finished"]]
+    if not done:
+        return
+    plt = _plt()
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(7.4, 2.9))
+    run = curve_run or max(done, key=lambda r: r["max_gap"])["run"]
+    meta = next(r for r in rows if r["run"] == run)
+    m = read_jsonl(runs_dir / run / "metrics.jsonl")
+    for key, lab, col, ls in (("test_new/grid_acc", "held-out data", SERIES[0], "-"),
+                              ("test_new/swap/moving_swap_acc", "swapped actions", SERIES[1], "--"),
+                              ("test_new/swap/habit_rate", "predicts the habit", SERIES[2], ":")):
+        ax.plot([x["step"] for x in m], [x.get(key, np.nan) for x in m], color=col, ls=ls, lw=1.8, label=lab)
+    ax.set_xscale("log")
+    ax.set_xlim(left=max(100, m[0]["step"]))
+    ax.set_ylim(-0.02, 1.02)
+    ax.set_xlabel("training step")
+    ax.set_ylabel("fraction of transitions")
+    ax.set_title(f"{meta['model']}, p_repeat {meta['p_repeat']:g}, {meta['history']} frame(s)", fontsize=9)
+    ax.legend(frameon=False, fontsize=7, loc="center right")
+
+    # one comparable setting per line; everything else is in summary.csv
+    sel = [r for r in done if r["n_train"] == 1000 and not r["past_actions"] and not r["augment"]
+           and r["per_layout"] is None and r["layers"] == 4 and r["width"] == 128]
+    wds = sorted({r["wd"] for r in sel if r["model"] == "cnn" and r["history"] > 1})
+    lines = [("cnn", 4, wd, WD_BLUES[min(i, 3)], "o", "-", f"CNN, wd {wd:g}") for i, wd in enumerate(wds)]
+    lines += [("cnn", 1, 0.1, INK, "s", "--", "CNN, 1 frame (control)"),
+              ("transformer", 4, 0.1, SERIES[2], "^", "-", "transformer, wd 0.1")]
+    ps = sorted({r["p_repeat"] for r in sel})
+    for j, (model, k, wd, col, mk, ls, lab) in enumerate(lines):
+        pts = {p: [r["switch_delay"] for r in sel if (r["model"], r["history"], r["wd"], r["p_repeat"])
+                   == (model, k, wd, p)] for p in ps}
+        xs = [i for i, p in enumerate(ps) if pts[p]]
+        if not xs:
+            continue
+        off = 0.07 * (j - (len(lines) - 1) / 2)
+        bx.plot([i + off for i in xs], [float(np.median(pts[ps[i]])) for i in xs], color=col, marker=mk,
+                ls=ls, lw=1.5, ms=5, label=lab)
+        for i in xs:  # every seed, so the spread is visible
+            bx.scatter([i + off] * len(pts[ps[i]]), pts[ps[i]], color=col, s=7, alpha=0.5, lw=0)
+    bx.axhline(1, color=INK, lw=0.8, ls=":")
+    bx.set_xticks(range(len(ps)), [f"{p:g}" for p in ps])
+    bx.set_xlabel("probability of repeating the last move")
+    bx.set_ylabel("switch step / held-out step")
+    if bx.get_legend_handles_labels()[0]:
+        bx.legend(frameon=False, fontsize=7)
+    for a in (ax, bx):
+        a.grid(axis="y", color=GRID, lw=0.6)
+        a.set_axisbelow(True)
+    _save(fig, out, "fig6_habit")
+    plt.close(fig)
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--runs", default="runs")
@@ -273,6 +377,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--grok", type=float, default=0.95)
     ap.add_argument("--delay-x", type=float, default=4.0)
     ap.add_argument("--curve-run", default=None, help="run for Figure 1 (default: first grokking run)")
+    ap.add_argument("--habit-run", default=None, help="run for Figure 6, left (default: largest gap)")
     ap.add_argument("--planning-run", default=None, help="run for Figure 3")
     ap.add_argument("--validation", default="runs_val", help="validation runs dir (Figure 5)")
     ap.add_argument("--no-figures", action="store_true")
@@ -293,6 +398,11 @@ def main(argv: list[str] | None = None) -> None:
     print(f"{len(rows)} runs; phases: {counts}")
     if args.no_figures or not rows:
         return
+    fig_habit([r for r in rows if r["policy"] == "habit"], runs_dir, out, args.habit_run)
+    rows = [r for r in rows if r["policy"] != "habit"]
+    if not rows:
+        print(f"figures in {out}")
+        return
     curve = args.curve_run or next((r["run"] for r in rows if r["phase"] == "grokking"), rows[0]["run"])
     fig_curves(runs_dir / curve, out)
     for model in ("transformer", "cnn"):
@@ -300,7 +410,7 @@ def main(argv: list[str] | None = None) -> None:
     plan = args.planning_run or next((r["run"] for r in rows if r["env"] == "pushworld"
                                       and (runs_dir / r["run"] / "analysis.jsonl").exists()), None)
     if plan:
-        fig_planning(runs_dir / plan, next(r for r in rows if r["run"] == plan), out)
+        fig_planning(runs_dir / plan, next((r for r in rows if r["run"] == plan), None), out)
     fig_arch(rows, runs_dir, out)
     if Path(args.validation).is_dir():
         fig_validation(Path(args.validation), rows, runs_dir, out)
