@@ -18,8 +18,8 @@ Groups (per env, life and pushworld; data in ``--data-dir``/<env>[_lowdiv]):
   habit_tf   transformer, 4 frames, p_repeat 0.5,0.97,0.997, wd 0.1, 2 seeds     (6)
   augment    transformer + D4 augmentation on sizes 300,3k x wd 0.1,1.0 x 2 seeds (16)
 
-The habit groups are Push-world only, read ``--habit-dir``/push_r<p_repeat>
-(``data.generate --policy habit``), and by default run 20k steps with dense
+The habit groups are Push-world only, read ``--habit-dir``/push_r<p_repeat>_b0.5
+(``data.generate --policy habit --p-bump 0.5``, scripts/gen_habit_data.sh), and by default run 20k steps with dense
 evaluations from step 100, because the habit phase lasts only a few hundred steps.
 """
 
@@ -37,6 +37,7 @@ ENVS = ("life", "pushworld")
 SIZES = (100, 300, 1000, 3000, 10000)
 WDS = (0.0, 0.01, 0.1, 1.0)
 P_REPEATS = (0.5, 0.9, 0.97, 0.99, 0.997)
+P_BUMP = 0.5  # habit data includes blocked moves, see PushSpec.p_bump
 HABIT_GROUPS = ("habit", "habit_k1", "habit_tf")
 HABIT_STEPS, DEFAULT_STEPS = 20_000, 100_000
 HABIT_ARGS = ("--eval-start", "100", "--evals-per-decade", "30", "--ckpts-per-decade", "10")
@@ -63,7 +64,7 @@ def habit_group(name: str, seeds: int) -> list[Run]:
     if name == "habit_tf":
         seeds = min(seeds, 2)
     # the seed also picks the training subset, so seeds differ in data as well
-    return [Run(f"habit_{model}_r{p:g}_K{k}_n1000_wd{wd:g}_s{s}", f"push_r{p:g}",
+    return [Run(f"habit_{model}_r{p:g}_K{k}_n1000_wd{wd:g}_s{s}", f"push_r{p:g}_b{P_BUMP:g}",
                 ["--model", model, "--history", str(k), "--n-train", "1000", "--wd", f"{wd:g}",
                  "--seed", str(s), "--data-seed", str(s), *HABIT_ARGS])
             for p, wd, s in itertools.product(ps, wds, range(seeds))]
@@ -119,7 +120,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--seeds", type=int, default=3)
     ap.add_argument("--steps", type=int, default=None, help="default: 100k; habit groups 20k")
     ap.add_argument("--data-dir", default="data/sweep")
-    ap.add_argument("--habit-dir", default="data/habit", help="habit groups: holds push_r<p_repeat>")
+    ap.add_argument("--habit-dir", default="data/habit", help="habit groups: holds push_r<p_repeat>_b0.5")
     ap.add_argument("--runs-dir", default="runs")
     ap.add_argument("--shard", default="0/1", help="i/k: run every k-th command starting at i")
     ap.add_argument("--run", action="store_true")

@@ -265,6 +265,11 @@ class PushSpec:
     # (a predictable behaviour policy; the habit experiments).
     policy: str = "steer"
     p_repeat: float = 0.97
+    # habit: when the previous move has just become blocked, the chance of
+    # repeating it anyway (bumping once, nothing changes) before turning. This
+    # shows the model blocked moves without breaking the habit, since the bump
+    # repeats the previous move. 0 = never bump (the first habit datasets).
+    p_bump: float = 0.0
     # (direction, under_agent, c1, c2); c2 = ANY when c1 is not a box.
     holdout: tuple[tuple[int, int, int, int], ...] = (
         (P.LEFT, P.FLOOR, P.BOX, P.TARGET),  # push a box onto a target, leftwards
@@ -362,6 +367,7 @@ class PushSpec:
             s = layouts[i].astype(np.uint8)
             states[i, 0] = s
             prev = -1
+            bumped = False  # the last move was a bump: turn now
             for t in range(self.steps):
                 cfg = P.local_config(np.repeat(s[None], 4, 0), all_a)
                 allowed = all_a[~np.isin(self.encode(cfg), self.holdout_enc)]
@@ -376,7 +382,12 @@ class PushSpec:
                     moving = allowed[(nxt[allowed] != s).any(axis=(1, 2))]
                     pool = moving if len(moving) else allowed
                     others = pool[pool != prev]
-                    if prev in pool and (rng.random() < self.p_repeat or len(others) == 0):
+                    can_bump = (self.p_bump > 0 and not bumped and prev in allowed
+                                and prev not in moving)
+                    bumped = bool(can_bump and rng.random() < self.p_bump)
+                    if bumped:
+                        a = int(prev)
+                    elif prev in pool and (rng.random() < self.p_repeat or len(others) == 0):
                         a = int(prev)
                     else:
                         a = int(rng.choice(others if len(others) else pool))
@@ -826,7 +837,8 @@ def make_spec(env: str, args: argparse.Namespace | None = None) -> Spec:
             levels = P.load_boxoban_levels(args.boxoban)
         return PushSpec(steps=getattr(args, "steps", 32) or 32, levels=levels,
                         policy=getattr(args, "policy", "steer") or "steer",
-                        p_repeat=getattr(args, "p_repeat", 0.97))
+                        p_repeat=getattr(args, "p_repeat", 0.97),
+                        p_bump=getattr(args, "p_bump", 0.0))
     raise ValueError(f"Unknown env {env!r}; choose life or pushworld.")
 
 
@@ -849,6 +861,8 @@ def main(argv: list[str] | None = None) -> None:
                     help="pushworld behaviour policy (habit: repeat the last move)")
     ap.add_argument("--p-repeat", type=float, default=0.97,
                     help="habit policy: probability of repeating the previous move")
+    ap.add_argument("--p-bump", type=float, default=0.0,
+                    help="habit policy: chance of bumping once into an obstacle ahead before turning")
     ap.add_argument("--overwrite", action="store_true")
     args = ap.parse_args(argv)
 

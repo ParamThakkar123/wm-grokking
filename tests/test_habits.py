@@ -56,6 +56,30 @@ def test_momentum_policy():
     assert 0.94 < rep / free <= 1.0
 
 
+def test_bump_policy():
+    """p_bump adds blocked moves that repeat the previous move, never two in a row."""
+    spec = G.PushSpec(policy="habit", p_repeat=0.97, p_bump=0.5)
+    r, ok = spec.rollout(spec.sample_layouts(np.random.default_rng(0), 200), np.random.default_rng(1))
+    assert ok.all()
+    blocked = (r.states[:, 1:] == r.states[:, :-1]).all(axis=(2, 3))
+    assert not blocked[:, 0].any()  # no previous move to repeat yet
+    assert (r.actions[:, 1:] == r.actions[:, :-1])[blocked[:, 1:]].all()  # the habit is kept
+    assert not (blocked[:, 1:] & blocked[:, :-1]).any()
+    assert set(r.actions[blocked].tolist()) == {0, 1, 2, 3}
+    enc = np.stack([spec.encode(P.local_config(r.states[:, t], r.actions[:, t])) for t in range(spec.steps)], 1)
+    assert not np.isin(enc, spec.holdout_enc).any()
+    # chances to bump: the previous move is allowed, now blocked, and was not itself a bump
+    chances = taken = 0
+    for i in range(len(r)):
+        for t in range(1, spec.steps):
+            s, prev = r.states[i, t], r.actions[i, t - 1]
+            held = np.isin(spec.encode(P.local_config(s[None], np.array([prev]))), spec.holdout_enc)[0]
+            if not blocked[i, t - 1] and not held and np.array_equal(P.transition(s, prev), s):
+                chances += 1
+                taken += blocked[i, t]
+    assert chances > 200 and 0.42 < taken / chances < 0.58
+
+
 def test_policy_round_trips_through_manifest(habit_dir):
     spec = G.spec_from_manifest(read_manifest(habit_dir))
     assert spec.policy == "habit" and spec.p_repeat == 0.97

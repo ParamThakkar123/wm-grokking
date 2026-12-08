@@ -144,7 +144,7 @@ def summarise_run(run: Path, fit: float, grok: float, delay_x: float) -> dict | 
         "plan_step": plan_step,
         "final_plan_success": an[-1]["plan_success"] if an else None,
         "final_rollout32": last.get("test_new/rollout_grid_acc@32"),
-        "policy": policy, "p_repeat": p_repeat, "history": cfg.get("history", 1),
+        "policy": policy, "p_repeat": p_repeat, "p_bump": cfg.get("p_bump", 0.0), "history": cfg.get("history", 1),
         "past_actions": cfg.get("past_actions", False), **habit,
     }
 
@@ -318,6 +318,8 @@ INK, GRID = "#52514e", "#e1e0d9"
 def fig_habit(rows: list[dict], runs_dir: Path, out: Path, curve_run: str | None = None) -> None:
     """Left: one run's held-out vs swapped-action accuracy. Right: switch delay."""
     done = [r for r in rows if r["switch_delay"] and r["finished"]]
+    if any(r["p_bump"] > 0 for r in done):  # never mix with the pilots, whose data has no blocked moves
+        done = [r for r in done if r["p_bump"] > 0]
     if not done:
         return
     plt = _plt()

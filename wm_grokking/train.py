@@ -222,7 +222,8 @@ def main(argv: list[str] | None = None) -> dict:
     n_layouts = len({G.grid_hash(x) for x in train.states[:, 0]})
     dspec = read_manifest(args.data)["spec"]
     config = {**vars(args), "env": info.name,
-              "policy": dspec.get("policy"), "p_repeat": dspec.get("p_repeat"), "n_train_episodes": len(train),
+              "policy": dspec.get("policy"), "p_repeat": dspec.get("p_repeat"),
+              "p_bump": dspec.get("p_bump", 0.0), "n_train_episodes": len(train),
               "n_train_layouts": n_layouts, "n_test_same": len(eval_splits["test_same"]),
               "n_train_transitions": int(n_ep * T),
               "n_params": sum(p.numel() for p in model.parameters())}

@@ -176,7 +176,7 @@ def test_habit_sweep_commands(capsys):
     for c in cmds:  # every command is one train.py accepts
         a = T.build_parser().parse_args(shlex.split(c)[3:])
         assert a.steps == 20_000 and a.eval_start == 100 and a.seed == a.data_seed
-        assert a.history == (1 if "_K1_" in a.out else 4) and "push_r" in a.data
+        assert a.history == (1 if "_K1_" in a.out else 4) and a.data.endswith("_b0.5")
     sweep.main(["--groups", "main", "--seeds", "1"])
     assert all("--steps 100000" in c for c in capsys.readouterr().out.splitlines())
 
