@@ -141,6 +141,31 @@ def test_habit_model_fails_only_the_swap_probe(habit_dir):
     assert not np.isin(enc, spec.holdout_enc).any()
 
 
+def test_swap_probe_separates_blocked_moves(habit_dir):
+    """A model that never predicts 'nothing changes' fails exactly the blocked
+    swaps; the moving-swap score shows it still reads the action."""
+    info = load_info(habit_dir)
+    spec = G.spec_from_manifest(read_manifest(habit_dir))
+    h = M.Hist(2, info.n_actions)
+    ss = M.make_swap_set(load_split(habit_dir, "test_new"), spec, h, info.n_actions)
+    cur = ss.frames[:, -1]
+    assert ss.blocked.tolist() == [bool((t == c).all()) for t, c in zip(ss.truth, cur)]
+    assert 0 < ss.blocked.mean() < 1
+    exact = M.exact_predictor(info)
+
+    def never_blocked(s, a, past=None):
+        out = exact(s[:, -1] if s.ndim == 4 else s, a)
+        g = out["grid"].copy()
+        g[(g == (s[:, -1] if s.ndim == 4 else s)).all(axis=(1, 2)), 0, 0] ^= 1  # force a change
+        return {**out, "grid": g}
+
+    sw = M.swap_probe(ss, never_blocked, h)
+    assert sw["moving_swap_acc"] == 1.0 and sw["blocked_acc"] == 0.0
+    assert sw["swap_acc"] == pytest.approx(1 - sw["blocked_share"])
+    sw = M.swap_probe(ss, exact, h)
+    assert sw["moving_swap_acc"] == 1.0 and sw["blocked_acc"] == 1.0
+
+
 def test_augmentation_with_history_preserves_the_rule():
     info = env_info("pushworld", 10, 10)
     aug = D4(info)
