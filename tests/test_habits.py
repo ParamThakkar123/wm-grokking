@@ -223,3 +223,23 @@ def test_train_with_history(habit_dir, tmp_path, model):
     assert "test_new/swap/swap_acc" in rows[-1] and "train/swap/habit_rate" in rows[-1]
     cfg = json.loads((out / "config.json").read_text())
     assert cfg["history"] == 4 and cfg["past_actions"] is True
+
+
+def test_common_swap_scores_runs_on_the_same_swaps(habit_dir, tmp_path):
+    from wm_grokking import common_swap
+
+    weak = tmp_path / "weak"
+    spec = G.PushSpec(policy="habit", p_repeat=0.5, p_bump=0.5, probe_per_config=3)
+    G.write_splits(spec, G.build_splits(spec, SMALL, seed=1), weak)
+    runs = []
+    for name, data, k in (("a", habit_dir, "4"), ("b", weak, "1")):
+        runs.append(tmp_path / name)
+        T.main(["--data", str(data), "--out", str(runs[-1]), "--model", "cnn", "--width", "16",
+                "--layers", "2", "--steps", "10", "--batch", "16", "--warmup", "5", "--eval-start", "5",
+                "--device", "cpu", "--quiet", "--history", k])
+    common_swap.main([*map(str, runs), "--sets", str(habit_dir), str(weak), "--device", "cpu"])
+    a, b = ([json.loads(x) for x in (r / "common_swap.jsonl").read_text().splitlines()] for r in runs)
+    assert len(a) == len(list((runs[0] / "ckpt").glob("step_*.pt"))) and a[-1]["step"] == 10
+    for d in (habit_dir.name, "weak"):  # same swaps whatever the run's data or history length
+        assert a[-1][f"{d}/n"] == b[-1][f"{d}/n"] > 20
+        assert a[-1][f"{d}/blocked_share"] == b[-1][f"{d}/blocked_share"]
