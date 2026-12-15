@@ -1,17 +1,25 @@
-% ICWM 2027 submission draft. Max 9 pages + references/appendix, >= 10pt,
-% single-blind (author names included). Replace this preamble with the official
-% ICWM style file when it is published. Build: latexmk -pdf main.tex
-% Format check: pdftotext main.pdf - | head   (must be searchable text)
+% ICWM 2027 submission draft. Deadline January 8, 2027 AoE. Max 9 pages excluding
+% references and appendix, single-blind (author names included), OpenReview.
+% Replace this preamble with the official ICWM (NeurIPS-based) style when it is
+% published. Build: latexmk -pdf main.tex
 %
-% RULE FOR THIS DRAFT: every number in Sections 4-8 comes from results/ (written
-% by `python -m wm_grokking.summarize`). Until then the text says \todo{...}.
+% RULE: every result number is a macro from ../results/paper/numbers.tex or the
+% table ../results/paper/table.tex, both written by
+%   python -m wm_grokking.paper_results
+% from the runs of scripts/gate_seeds.sh. Do not type result numbers by hand.
 \documentclass[10pt]{article}
 \usepackage[margin=1in]{geometry}
-\usepackage{amsmath,amssymb,booktabs,graphicx,hyperref,xcolor}
+\usepackage{amsmath,amssymb,booktabs,graphicx,xcolor}
+\usepackage[numbers]{natbib}
+\usepackage{hyperref}
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
-\graphicspath{{../results/}}
+\newcommand{\prep}{p_{\mathrm{repeat}}}
+\graphicspath{{../results/paper/}}
+\input{../results/paper/numbers.tex}
+\input{../results/paper/appendix.tex}
 
-\title{Do World Models Grok Physics?}
+\title{Held-Out Accuracy Hides What World Models Ignore:\\
+Habits and Blocked Moves over Training}
 \author{\todo{Author names and affiliations (single-blind: names are included)}}
 \date{}
 
@@ -19,190 +27,317 @@
 \maketitle
 
 \begin{abstract}
-\todo{Write last, from the frozen numbers (Dec 12). State: world models trained on
-next-step prediction first replay memorised trajectories and only later learn the
-transition rule; what controls the delay; planning only works after it; whether
-this holds for IRIS and DreamerV3. If the pilot shows no grokking, switch to the
-fallback framing ``Simulators or Search Engines? Memorization in World Models''.}
+A world model trained on the data of a predictable agent can predict the next
+state from where the agent was heading, without reading the action it is given.
+Such a model scores well on held-out data from the same agent and fails as soon
+as a different action is taken, which is what planning does. We follow this over
+training in a grid world with exact rules, where the agent's habit (how often it
+repeats its last move) is a single knob. Counterfactual action swaps show three
+things. (i) Early in training, models trained on strongly habitual data predict
+the habit, not the action: they reach \StrongBlindHeldout\% exact held-out
+accuracy while ignoring the action on every swapped move, and follow the habit on
+up to \StrongPeakHabit\% of swaps. This phase is short; the action is read soon
+after. (ii) Swaps into a wall or an immovable box, where the correct prediction
+is that nothing happens, are learned much later when the model sees past frames,
+and later still with strong habits: \WeakBlockedEarly\% versus
+\StrongBlockedEarly\% correct over steps 1k--3k, against
+\StrongKOneBlockedEarly\% for a model that sees one frame. (iii) Planning lags whatever the habit strength: at the first checkpoint
+where held-out accuracy reaches 98\%, models solve at most
+\PlanAtNinetyEightAllMax\% of new levels. One-step held-out accuracy, the usual
+world-model metric, says little about either the action or planning. A data
+collector that never bumps into obstacles gives the model no blocked moves to
+learn from, and its plans walk through walls; we show what to measure instead.
 \end{abstract}
 
 \section{Introduction}
-% The Phase-1 AI screen reads page 1: the claim must be in the first paragraph.
-\todo{First paragraph states the claim, conditional on the results: ``World models
-first memorise their training trajectories and only later learn the transition
-rules of their environment; planning with the model works only after this
-transition.''}
+World models learn to predict how an environment responds to actions, and are then
+used to plan or to train policies in imagination
+\citep{ha2018world,micheli2023iris,hafner2023dreamerv3,maes2026lewm}. They are
+trained on data that some agent collected, and that agent has habits: it keeps
+walking in the same direction, it avoids walls, it does what an expert would do. A
+model that sees a few past frames can then predict the next one from the agent's
+heading alone. On held-out data from the same agent this shortcut is almost always
+right. It fails exactly when the model is asked about an action the agent would not
+have taken, which is every query a planner makes. Recent work shows that finished
+world models of several families fail on such recombinations of states and actions
+\citep{nam2026anygoal}, and that counterfactual error can be much larger than
+on-policy error when the data policy explores little \citep{zhang2026identifiability}.
 
-A world model predicts how an environment evolves in response to actions. Whether
-such a model has learned the \emph{dynamics} or has memorised the trajectories it
-was trained on is hard to tell from its training loss or from one-step accuracy on
-familiar data: both look good in either case. We study this question in
-environments whose transition rules are exact, so ``the model has learned the
-rule'' can be measured exactly, and we follow it over the course of training.
+We ask the training-time question: \emph{when} does a world model learn what actions
+do, how does the data collector's habit change this, and what does held-out accuracy
+tell us along the way? We answer it where the answer can be measured exactly: a
+Sokoban-like grid world with exact rules, a data collector whose habit strength
+$\prep$ is one number, and a probe that swaps the action at habitual steps and checks
+whether the model predicts the true effect of the new action or the effect of the
+habit (Figure~\ref{fig:overview}).
 
-\paragraph{Contributions.} \todo{Final list, after results. Candidates (see
-docs/related\_work\_notes.md for what is and is not new):}
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{fig_overview}
+\caption{The swap probe on a small push-world level (the levels we train on are
+$10\times10$ with two boxes). The model sees the last $K$ frames, here an agent
+heading right, and the action. In the data the agent usually repeats its move.
+A swap replaces that action by another one. A model that follows the habit predicts
+the agent where the repeated move would take it (dashed), whatever the action. A
+\emph{moving} swap changes the state; a \emph{blocked} swap walks into a wall or an
+immovable box, and the correct prediction is that nothing changes.}\label{fig:overview}
+\end{figure}
+
+\paragraph{Contributions.}
 \begin{itemize}
-\item To our knowledge, the first systematic study of delayed generalisation
-  (grokking) in action-conditioned world models.
-\item A replay probe that measures memorisation directly (switching the actions
-  of a training trajectory partway through), with a null baseline.
-\item What controls the delay: dataset size, data diversity (many layouts vs.\ many
-  episodes per layout), weight decay, model size and architecture.
-\item Planning on new layouts as the practical consequence.
-\item Validation on IRIS and DreamerV3 trained world-model-only on the same data.
+\item A training-time measurement of action use in world models: counterfactual
+  action swaps at habitual steps, scored separately for moves that change the state
+  and moves that change nothing (blocked), on swap sets shared by all models.
+\item A habit phase: early in training, models trained on strongly habitual data
+  reach \StrongBlindHeldout\% exact held-out accuracy while ignoring the action. The
+  phase is short (Section~\ref{sec:habit}).
+\item When the model sees past frames, blocked moves are learned much later than
+  other moves, and later with stronger habits; with one frame they are learned early
+  (Section~\ref{sec:blocked}).
+\item Held-out one-step accuracy does not predict planning: it is near perfect long
+  before planning works, whatever the habit strength (Section~\ref{sec:planning}).
+\item A practical point for data collection: with a collector that never bumps into
+  obstacles, every model we trained, CNN or transformer, got \NoBumpBlockedMax\% of
+  blocked moves right and solved at most \NoBumpPlanMax\% of levels; correcting
+  blocked moves alone raised this to \NoBumpPlanCorrectedMin--\NoBumpPlanCorrectedMax\%
+  (Appendix~\ref{app:nobump}).
 \end{itemize}
 
 \section{Related work}
-\paragraph{Grokking.} Delayed generalisation after fitting the training data has
-been studied mostly on algorithmic tasks. Kataria (arXiv:2609.10657) fits scaling
-laws for the grokking time on modular arithmetic and reports a weight-decay phase
-boundary and weight-norm compression; rank compression (arXiv:2610.35112) and
-weight-norm delay laws (arXiv:2606.13753) are proposed indicators; spectral theory
-links weight decay to feature learning (arXiv:2609.26679). We measure these known
-indicators in a new domain rather than claiming them as new.
-\todo{Add the classic grokking references (Power et al.\ 2022; Nanda et al.\ 2023; Liu et al.\ 2022) with full bibliographic entries.}
+\paragraph{Habits, shortcuts and causal confusion.} Models trained on observation
+histories can copy the demonstrator's previous action instead of reading the state,
+a failure known in imitation learning as causal confusion or copycat behaviour
+\citep{dehaan2019causal,wen2020copycat}, and an instance of shortcut learning
+\citep{geirhos2020shortcut}. AnyGoal \citep{nam2026anygoal} shows that world models
+trained on expert rollouts can exploit correlations between states and the actions
+an expert takes, and fail on unseen state--action pairings, across model families; it
+scores finished models. \citet{zhang2026identifiability} construct predictors with
+fixed on-policy error whose counterfactual error grows without bound as the data policy
+becomes deterministic; their analysis concerns trained predictors, not training. We study the same failure over training time and vary the habit directly.
 
-\paragraph{Learning cellular automata and grid dynamics.} Guo and Liu
-(arXiv:2609.39604) show that conventional world models fail to learn cellular
-automata from pixels, with high per-pixel but low rollout accuracy, and that
-transformers either leave a marginal-predictor plateau early or never do. Their
-models infer rules in context from unlimited fresh data; we learn one fixed rule
-in the weights from a \emph{finite} training set, which is what makes a
-memorisation phase possible, and we study what controls the delay and what it
-means for planning. Learning Life is sensitive to inductive bias
-(arXiv:2606.23587).
+\paragraph{Action use over training.} CAER \citep{fang2026caer} reweights the
+training loss towards tokens that the action affects, and finds over checkpoints
+that uniform training leads early and action-effect reweighting overtakes it later;
+it does not vary the behaviour policy. SmallWorlds \citep{li2025smallworlds} tests
+dynamics understanding in isolated environments with randomly collected data, and
+\citet{kang2025physical} find case-based rather than rule-based generalisation in
+video models. \citet{guo2026cellular} show high per-cell but low rollout accuracy on
+cellular automata, and \citet{shin2026unobserved} study hidden-state tracking in
+video world models.
 
-\paragraph{Generalisation and memorisation in world models.} Video world models can
-fit their training lengths without tracking hidden state (arXiv:2608.30692); probes
-recover state variables from IRIS and DIAMOND (arXiv:2603.21546). Memorisation
-audits in generative models need calibrated nulls (arXiv:2610.00251), which our
-replay probe provides. \todo{Read and add 2610.26844, 2609.33030, 2609.32322 (planning vs.\ prediction error) before citing; currently judged from abstracts only.}
+\paragraph{Delayed generalisation.} Grokking, generalisation long after fitting,
+has been studied mostly on algorithmic tasks
+\citep{power2022grokking,nanda2023progress,humayun2024grok,kataria2026grokking}. We
+began this project looking for it in world models; Section~\ref{sec:blocked} reports
+the delay we do find, which is shorter and depends on rare transitions rather than
+on memorisation.
 
-\section{Setup}
-\subsection{Environments with exact rules}
-\textbf{E1 Interactive Life.} Conway's Game of Life (B3/S23) on a $16\times16$
-torus. Each step the agent flips one cell or does nothing (257 actions); then the
-Life rule runs: $s_{t+1} = \mathrm{life}(\mathrm{flip}(s_t, a_t))$.
+\section{Setup}\label{sec:setup}
+\paragraph{Environment.} Push-world is Sokoban on $10\times10$ grids with two boxes,
+walls at density 0.12, four moves and no pulls; the agent pushes at most one box, and
+off-grid counts as wall. Every transition is exact, so a predicted grid is either
+right or wrong.
 
-\textbf{E2 Push-world.} Standard Sokoban rules on $10\times10$ grids with two boxes:
-four moves, the agent pushes at most one box, no pulls, and off-grid counts as
-wall. Rewards follow gym-sokoban ($-0.1$ per step, $\pm1$ per box on/off a target,
-$+10$ on solving).
+\paragraph{Data collector with a habit.} The agent keeps its previous move with
+probability $\prep$ while that move still moves it, and otherwise turns to another
+move that does. With probability $p_{\mathrm{bump}}=0.5$ it first bumps once into an
+obstacle that has just appeared ahead (a repeat of its move that changes nothing)
+before turning. We use $\prep\in\{0.5, 0.9, 0.997\}$. Repeats are
+\WeakRepeatShare\%, \MediumRepeatShare\% and \StrongRepeatShare\% of moves, and
+blocked moves \WeakBlockedShare\%, \MediumBlockedShare\% and \StrongBlockedShare\%.
+Each dataset has \TrainEpisodes{} training episodes of \EpisodeSteps{} steps; models
+train on 1{,}000 of them (32{,}000 transitions). Held-out episodes use new layouts and
+the same collector; all splits are checked for zero overlap with training.
 
-Each environment has an exact batched transition function, a Gymnasium interface,
-and a renderer that draws every cell as a solid block, so rendered frames decode
-back to grids exactly (needed to score pixel world models).
+\paragraph{Model.} The dynamics core of a world model: it reads the last $K$ grids
+(one-hot cells, stacked as channels) and the current action, and predicts every
+cell of the next grid, plus reward and episode end. It is a residual CNN (4 layers,
+width 128, $3\times3$ kernels, 0.55M parameters) with wall padding. $K=4$ lets the
+model see the agent's heading, as Dreamer- and IRIS-style models do through their
+recurrent state or context; $K=1$ is the control, where no heading can be seen.
+Training: cross-entropy per cell, AdamW ($\beta=(0.9,0.98)$, weight decay 0.1),
+learning rate $10^{-3}$ after 1{,}000 warm-up steps, batch 256, 20{,}000 steps, 3 seeds
+per setting (the seed also picks the 1{,}000 training episodes).
 
-\subsection{Data and splits}
-Training trajectories have 32 steps. Life actions flip a random cell with
-probability $0.5$ (half of the flips next to live cells); Push-world actions follow
-box-to-target steering with probability $0.7$ and are random otherwise. Every
-split is checked for zero overlap with training:
-(i) \emph{same layouts, new action sequences}; (ii) \emph{new layouts};
-(iii) a \emph{rule probe} of local configurations never seen in training: in
-Push-world, four (direction, under-agent, cell ahead, cell beyond) configurations
-that the training policy never produces, each seen in other directions; in Life,
-cells whose $5\times5$ post-flip neighbourhood never occurs in training (all
-$3\times3$ neighbourhoods do occur at this grid size, so a $3\times3$ hold-out is
-not possible without biasing the data; see Appendix~\ref{app:life-probe}).
-\todo{Dataset sizes, from data/sweep manifests.}
+\paragraph{Measurements.} Evaluations are log-spaced, 30 per decade.
+\emph{Held-out accuracy}: the fraction of held-out transitions (new layouts, same
+collector) whose whole next grid is predicted exactly.
+\emph{Swap probe}: at habitual steps ($a_t=a_{t-1}$) of held-out episodes, we keep the
+real context and replace $a_t$ by another move $a'$ whose effect differs from the
+habit's. The model is right if it predicts the effect of $a'$, and \emph{follows the
+habit} if it predicts the effect of repeating $a_{t-1}$. Swaps where $a'$ changes
+nothing (walking into a wall or an immovable box) are scored apart as \emph{blocked};
+the rest are \emph{moving}. Each model's own held-out data gives a different share of
+blocked swaps, so for comparisons across habit strengths every checkpoint is also
+scored on two shared sets of 2{,}048 swaps, drawn from weak-habit ($\prep=0.5$) and
+strong-habit ($\prep=0.997$) held-out data, on layouts that no model trained on; we
+report their average.
+\emph{Planning}: 50 new levels made by playing solved levels backwards (optimal
+length 4--12 moves). The planner runs breadth-first search over imagined transitions
+(up to 50{,}000 nodes), executes the plan in the real environment, and succeeds if
+the level is solved. With the exact rule as the model it solves every level.
+The planner queries each imagined state with a still context (the frame repeated),
+as at the start of an episode.
 
-\subsection{Models}
-Our main model is the dynamics core of a world model: it learns
-$s_{t+1} = f(s_t, a_t)$ and supports one-step prediction, multi-step simulation and
-planning. The encoder is not needed because the grid is the exact state.
+\section{Results}
+Table~\ref{tab:main} summarises all settings; Figure~\ref{fig:curves} shows one run
+at each end of the habit range.
 
-\begin{table}[h]\centering\small
-\begin{tabular}{lll}\toprule
-Part & Dreamer / IRIS & Our main model \\\midrule
-Encoder: observation to state & CNN, VAE or tokenizer & not needed: the grid is the exact state\\
-Dynamics: $(s_t,a_t)\to s_{t+1}$ & RSSM (Dreamer) or transformer (IRIS) & transformer\\
-Heads: reward, episode end & small MLPs & added for Push-world\\\bottomrule
-\end{tabular}
-\caption{The main model is the dynamics core of standard world models.}
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{fig_curves}
+\caption{One weak-habit and one strong-habit run over training. Held-out accuracy
+(grey) rises with the action's effect on moving swaps (blue), except early in the
+strong-habit run, where it rises with the habit's effect (red). Blocked swaps (green,
+shared sets) and planning (purple) come later.}\label{fig:curves}
+\end{figure}
+
+\begin{table}[t]\centering\small
+\resizebox{\linewidth}{!}{\input{../results/paper/table.tex}}
+\caption{Summary by training data; mean over seeds with the range in brackets.
+``Stays $\ge 95\%$ from step'': the first evaluation from which the measure stays at
+or above 95\%. Peak habit: the largest share of swaps on the model's own held-out
+data where it predicts the habit's effect. Blocked swaps are scored on the shared
+swap sets and averaged over the checkpoints in each step window; planning likewise.}
+\label{tab:main}
 \end{table}
 
-\textbf{Transformer (main).} IRIS-style with a perfect tokenizer: one token per cell
-plus one action token, learned positions, pre-LN, predicting every cell's next code
-in parallel (the rule is deterministic, so this loses nothing against IRIS's
-token-by-token decoding). 2--6 layers, width 128--256.
-\textbf{CNN (comparison).} A residual CNN with a local inductive bias; circular
-padding for Life, wall padding for Push-world.
-\textbf{Validation.} IRIS and Dreamer trained world-model-only on the rendered frames
-of the same episodes, through torchwm (world model only, no RL). torchwm's offline
-\texttt{dreamer-wm} task supports Dreamer V1/V2 only; DreamerV3 is trained offline
-through a thin task around torchwm's \texttt{DreamerV3} class (see
-docs/validation.md). Default weight decay: IRIS transformer 0.01 (autoencoder none),
-Dreamer V2 none, DreamerV3 none; each is also run with weight decay added.
-\todo{State the IRIS configuration actually used: the default IRIS runs at about
-0.1 steps/s on the development GPU, so either A100-class compute or a reduced IRIS
-configuration (reported as such).}
+\subsection{A short habit phase}\label{sec:habit}
+With strong habits, held-out accuracy starts rising before the model reads the
+action (Figure~\ref{fig:curves}, right): the model reaches \StrongBlindHeldout\% exact
+held-out accuracy (range \StrongBlindHeldoutMin--\StrongBlindHeldoutMax\%) while it
+gets under 5\% of moving swaps right, and follows the habit on up to
+\StrongPeakHabit\% of swaps. With weak habits the habit is followed on at most
+\WeakPeakHabit\% of swaps and held-out accuracy before the action is read stays at
+\WeakBlindHeldout\%. The phase is short. Moving swaps are right $\ge 95\%$ of the time
+from step \StrongSwitch{} with strong habits and \WeakSwitch{} with weak ones; held-out
+accuracy stays above 95\% from steps \StrongHold{} and \WeakHold{}. So the habit delays
+the action by a few hundred steps, and held-out accuracy can be high during that
+time. With one frame of context ($K=1$), where the heading cannot be seen, the peak
+habit rate is \StrongKOnePeakHabit\% at $\prep=0.997$.
 
-Training: next-step cross-entropy (plus reward and episode-end losses in
-Push-world), AdamW ($\beta=(0.9,0.98)$), warm-up then constant learning rate,
-\todo{steps} steps, checkpoints on a log scale.
+\subsection{Blocked moves come later with past frames, and later with strong habits}\label{sec:blocked}
+A swap into a wall or an immovable box should leave the grid unchanged. These swaps
+are learned long after the others (Figure~\ref{fig:blocked}): averaged over steps 1k--3k,
+when moving swaps are already near perfect, models trained on weak habits get
+\WeakBlockedEarly\% of blocked swaps right and models trained on strong habits
+\StrongBlockedEarly\% (seed ranges \WeakBlockedEarlyMin--\WeakBlockedEarlyMax\% and
+\StrongBlockedEarlyMin--\StrongBlockedEarlyMax\%); at $\prep=0.9$ the figure is
+\MediumBlockedEarly\% (\MediumBlockedEarlyMin--\MediumBlockedEarlyMax\%). By steps
+8k--20k they reach \WeakBlockedLate\%, \MediumBlockedLate\% and \StrongBlockedLate\%. All models are scored on the same swaps,
+so the difference is not due to the test states. A plausible reason, which we have
+not tested, is that in the data blocked moves occur only as bumps that repeat the
+previous move, so a model can learn ``a repeated move into an obstacle does nothing''
+before it learns the same for a new move, and stronger habits make the repeated case
+more typical. The one-frame controls fit this reading: they cannot see the previous
+move, and over steps 1k--3k they get \WeakKOneBlockedEarly\% ($\prep=0.5$) and
+\StrongKOneBlockedEarly\% ($\prep=0.997$) of blocked swaps right (one seed each).
 
-\subsection{Measurements}
-\begin{enumerate}
-\item \textbf{Training accuracy}: exact next-grid accuracy on training transitions.
-\item \textbf{Rule accuracy}: exact accuracy on the rule probe and on new layouts.
-\item \textbf{Copy rate (replay probe)}: from step $k=16$ of a training trajectory, the
-  actions are replaced by different ones and the model is rolled out. Over steps
-  where the memorised continuation and the true one differ, the copy rate is the
-  fraction of steps whose prediction equals the memorised continuation. Its null
-  is the same probe on trajectories the model never saw.
-\item \textbf{Rollout accuracy} at 1, 8 and 32 steps on new layouts.
-\item \textbf{Internal measures}: weight norm; effective rank of cell features per
-  layer; linear probes for rule features (Life: live-neighbour count; Push-world:
-  the cell ahead of the agent, cells that change), scored by balanced accuracy.
-\end{enumerate}
-A run \emph{fits} at the first step from which training accuracy stays $\ge 0.99$,
-and \emph{groks} at the first step from which rule-probe and new-layout accuracy
-both stay $\ge 0.95$.
+\begin{figure}[t]\centering
+\includegraphics[width=.55\linewidth]{fig_blocked}
+\caption{Blocked swaps predicted correctly (nothing changes), on the shared swap sets.
+Lines: mean over seeds; bands: range. Dashed: one frame of context ($K=1$).}
+\label{fig:blocked}
+\end{figure}
 
-\section{World models grok}\label{sec:grok}
-\todo{Figure 1 (results/fig1\_curves.pdf): training accuracy, rule accuracy and copy
-rate over training on a log scale, for the pilot E1 configuration.}
-% \begin{figure}[t]\centering\includegraphics[width=.6\linewidth]{fig1_curves}\caption{...}\end{figure}
+\subsection{Held-out accuracy does not predict planning}\label{sec:planning}
+Held-out accuracy is near perfect long before planning works
+(Figure~\ref{fig:planning}). Over all \NRunsKFour{} runs with $K=4$, at the first
+checkpoint where held-out accuracy reaches 98\%, planning solves
+\PlanAtNinetyEightAllMin--\PlanAtNinetyEightAllMax\% of new levels. Planning then
+climbs over the next decade of training, to \WeakPlanLate\% (weak habits) and
+\StrongPlanLate\% (strong habits) on average over steps 8k--20k, and varies by tens of
+points between neighbouring checkpoints. Planning is not hurt by the habit with this
+planner: over steps 1k--3k it is \WeakPlanEarly\%, \MediumPlanEarly\% and
+\StrongPlanEarly\% for $\prep=0.5$, 0.9 and 0.997 (ranges
+\WeakPlanEarlyMin--\WeakPlanEarlyMax, \MediumPlanEarlyMin--\MediumPlanEarlyMax{} and
+\StrongPlanEarlyMin--\StrongPlanEarlyMax\%), higher with stronger habits.
 
-\section{What controls it}
-\todo{Figure 2 (fig2\_phase\_transformer.pdf): phase diagram of dataset size $\times$
-weight decay with the grokking delay, both environments; data diversity and model
-size results.}
+The planner above queries the model with still contexts, so the model never sees a
+heading while planning. We also plan with \emph{path history}: every search node
+keeps the last $K$ imagined frames of its path, so the model sees the heading the
+plan has built up (dotted lines in Figure~\ref{fig:planning}). Early in training
+this costs only the habitual models: over steps 1k--3k planning goes from
+\WeakPlanEarly\% to \WeakPlanHistEarly\% at $\prep=0.5$, but from \MediumPlanEarly\%
+to \MediumPlanHistEarly\% at 0.9 and from \StrongPlanEarly\% to \StrongPlanHistEarly\%
+at 0.997, so their early advantage disappears once the heading is visible. Over steps
+8k--20k path history lowers planning in every setting: from \WeakPlanLate\% to
+\WeakPlanHistLate\%, \MediumPlanLate\% to \MediumPlanHistLate\% and \StrongPlanLate\%
+to \StrongPlanHistLate\%. The lag behind held-out accuracy is just as large with weak
+habits, so the habit does not explain it; rare transitions such as blocked moves and
+pushes, which are learned late in every setting, are the more likely cause
+(Appendix~\ref{app:nobump}).
 
-\section{Why it matters: planning}
-\todo{Figure 3 (fig3\_planning.pdf): planning success on new Push-world layouts
-(BFS over imagined rollouts; levels generated by reverse play, optimal length
-4--12) over training, aligned with the grokking step.}
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{fig_planning}
+\caption{Held-out one-step accuracy (left) and planning success on 50 new levels
+(right) over training. Solid: still contexts; dotted: path history. Lines: mean
+over seeds; bands: range.}\label{fig:planning}
+\end{figure}
 
-\section{Grokking in standard world models}
-\todo{Figure 5: IRIS and Dreamer curves next to the main model, default settings and
-with weight decay.}
-
-\section{Mechanism}
-\todo{Figure 4 (fig4\_arch.pdf): transformer vs.\ CNN grokking steps; linear-probe
-accuracy over training; effect of D4 augmentation (note: augmentation makes the
-Push-world probe configurations seen in rotation, so it is reported as an
-intervention, not a probe result).}
+\section{What to measure}
+For world models trained on agent data, one-step accuracy on held-out data from the
+same agent is a weak signal: it is high while the model follows the agent's habit,
+and long before rare transitions such as blocked moves are right. Counterfactual
+swaps measure what a planner needs, and are cheap when the simulator is available.
+Two practical points follow from our runs. First, score swaps that change nothing
+separately from swaps that do: averaging them hides a blocked-move failure behind a
+good overall number. Second, the collector's coverage matters more than its habit
+for planning: a collector that never bumps into obstacles gives the model no example
+of a blocked move at all.
 
 \section{Limitations}
-Our environments are small, fully observable and have exact discrete rules; the
-main model reads the exact state, so it has no perception problem. What carries
-over to large video world models with learned tokenizers, partial observability
-and stochastic dynamics is not shown here; the IRIS and Dreamer runs test only the
-first of these. \todo{Expand with results-specific limitations.}
+One environment, small and fully observable, with exact discrete rules; the model
+reads the exact state, so it has no perception problem. One architecture in the main
+results (a CNN); a transformer pilot on earlier data is in
+Appendix~\ref{app:transformer}. Three seeds per setting, 50 planning levels, and
+planning success varies by tens of points between neighbouring checkpoints. The
+one-frame controls have one seed each. Path history is only one way to give the
+planner a heading; a planner that also replays real past frames may differ. We have not
+trained standard world models (IRIS, DreamerV3, LeWorldModel) on this data; the swap
+probe applies to them by decoding predicted frames, and that is the next step.
+\todo{Update after the transformer and standard-model runs, or keep as stated.}
 
-\bibliographystyle{plain}
-% \bibliography{refs}  % todo: refs.bib with full entries for every cited arXiv id
+\bibliographystyle{plainnat}
+\bibliography{refs}
 
 \appendix
-\section{Why the Life rule probe uses $5\times5$ neighbourhoods}\label{app:life-probe}
-On a $16\times16$ grid with 32-step trajectories, all 512 $3\times3$ neighbourhoods
-occur in training. Only the rarest can be held out by rejecting trajectories; all of
-them die at the next step (so ``predict dead'' passes the probe), and filtering them
-rejects about 90\% of rollouts, which biases the training distribution. We therefore
-probe cells whose $5\times5$ neighbourhood is unseen while the $3\times3$ rule inside
-it has been seen, and check all 512 $3\times3$ patterns as a sanity probe.
+\section{Data without blocked moves}\label{app:nobump}
+Our first datasets used the same collector without bumps ($p_{\mathrm{bump}}=0$):
+the agent turned before every obstacle, so \NoBumpTrainBlockedMax\% of training
+transitions were blocked moves. Table~\ref{tab:nobump} scores the final checkpoint
+(step \NoBumpSteps) of every pilot run trained on these data, including a
+transformer. All of them predict moving swaps almost perfectly and get
+\NoBumpBlockedMax\% of blocked swaps right: they predict that the agent walks
+through the wall. As trained they solve \NoBumpPlanMin--\NoBumpPlanMax\% of the
+planning levels. Replacing only their blocked-move predictions with the true rule
+(no change) raises this to \NoBumpPlanCorrectedMin--\NoBumpPlanCorrectedMax\%, so
+missing blocked moves account for most of the planning failure. This is why the
+main experiments use $p_{\mathrm{bump}}=0.5$.
+
+\begin{table}[h]\centering\small
+\input{../results/paper/appendix_nobump.tex}
+\caption{Pilot runs on data without blocked moves, final checkpoint. Shared swaps
+as in the main results. Planning on the same 50 levels: as trained (still
+contexts), with blocked moves corrected by the true rule (``corrected''), and with
+path history (``history'')
+(frames only: models trained with past actions see no past actions here, so that
+column is off their training distribution).}\label{tab:nobump}
+\end{table}
+
+\section{Transformer pilot}\label{app:transformer}
+A transformer (one token per cell plus an action token, 4 layers, width 128, $K=4$
+frames and the 3 previous actions) trained for \TfSteps{} steps on data without
+bumps at $\prep=0.97$ behaves like the CNNs in Table~\ref{tab:nobump}. It is slower:
+held-out accuracy stays $\ge 95\%$ from step \TfHold{} and moving swaps from step
+\TfSwitch, and it follows the habit on at most \TfPeakHabit\% of swaps. With one
+seed and no blocked moves in its data, we do not draw conclusions about
+architecture from it.
+
+\section{Training and evaluation details}
+Data: 2{,}500 training layouts with 4 episodes each, 256 held-out episodes on new
+layouts, 32 steps per episode, two boxes. Model: residual CNN, 4 layers, width 128,
+kernel 3, $K$ history frames stacked as one-hot channels, no past-action input, bf16
+training, gradient clipping at 1.0. Evaluations: 30 per decade from step 100;
+checkpoints for planning and the shared swaps: 15 per decade. Code and the scripts
+that produce every number and figure: \todo{repository link}.
 
 \end{document}

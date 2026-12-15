@@ -6,3 +6,10 @@ runs/
 runs_val/
 .pytest_tmp/
 logs/
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.log
+paper/*.out

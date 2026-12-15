@@ -67,17 +67,25 @@ def solved_layout(rng: np.random.Generator, size: int = 10, n_boxes: int = 2,
         return g
 
 
-def bfs_plan(step, s0: np.ndarray, max_depth: int, max_nodes: int = 50_000) -> list[int] | None:
-    """Shortest action sequence that reaches a solved state under ``step``."""
+def bfs_plan(step, s0: np.ndarray, max_depth: int, max_nodes: int = 50_000,
+             history: int = 1) -> list[int] | None:
+    """Shortest action sequence that reaches a solved state under ``step``.
+
+    With ``history=K > 1`` every search node keeps the last K imagined frames of
+    the path that reached it (the start frame repeated at first), and ``step``
+    gets (N, K, H, W) contexts: a model that reads the agent's heading sees the
+    heading the path has built up, as it would when the plan is replayed. States
+    are deduplicated on the last frame, so each keeps its shortest path's frames."""
     if P.is_solved(s0):
         return []
     seen = {s0.tobytes()}
-    frontier = [s0]
+    frontier = [np.repeat(s0[None], history, 0)]  # (K, H, W) per node
     paths: list[list[int]] = [[]]
     for _ in range(max_depth):
         f = np.stack(frontier)
         n = len(f)
-        nxt = step(np.repeat(f, 4, axis=0), np.tile(np.arange(4), n))
+        ctx = np.repeat(f, 4, axis=0)
+        nxt = step(ctx[:, -1] if history == 1 else ctx, np.tile(np.arange(4), n))
         new_frontier, new_paths = [], []
         solved = P.is_solved(nxt)
         for j in range(4 * n):
@@ -88,7 +96,7 @@ def bfs_plan(step, s0: np.ndarray, max_depth: int, max_nodes: int = 50_000) -> l
             if solved[j]:
                 return path
             seen.add(key)
-            new_frontier.append(nxt[j])
+            new_frontier.append(np.concatenate([ctx[j, 1:], nxt[j][None]]))
             new_paths.append(path)
             if len(seen) >= max_nodes:
                 return None
@@ -137,11 +145,11 @@ def make_planning_set(n: int, seed: int = 0, min_len: int = 4, max_len: int = 12
 
 
 def evaluate_planning(step, ps: PlanningSet, max_depth: int | None = None,
-                      max_nodes: int = 50_000) -> dict[str, float]:
-    """Plan with ``step`` (the model), execute in the real env."""
+                      max_nodes: int = 50_000, history: int = 1) -> dict[str, float]:
+    """Plan with ``step`` (the model), execute in the real env. ``history``: see bfs_plan."""
     found, success, ratio = [], [], []
     for g, opt in zip(ps.levels, ps.optimal):
-        plan = bfs_plan(step, g, max_depth or int(opt) + 4, max_nodes)
+        plan = bfs_plan(step, g, max_depth or int(opt) + 4, max_nodes, history)
         found.append(plan is not None)
         ok = False
         if plan is not None:

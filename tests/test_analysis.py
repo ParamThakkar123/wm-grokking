@@ -46,6 +46,37 @@ def test_planning_set_and_planners():
     assert copy["plan_success"] == 0.0
 
 
+def test_planning_with_path_history_exposes_a_habit():
+    """With history the planner shows the model the heading its path built up:
+    the exact rule still solves every level, a model that keeps the agent's
+    previous move whenever it sees one plans well only from still contexts."""
+    ps = PL.make_planning_set(8, seed=1)
+    shapes = []
+
+    def exact_hist(ctx, a):
+        shapes.append(ctx.shape[1:])
+        return P.transition(ctx[:, -1], a)
+
+    res = PL.evaluate_planning(exact_hist, ps, history=4)
+    assert res == {"plan_found": 1.0, "plan_success": 1.0, "plan_length_ratio": 1.0}
+    assert set(shapes) == {(4, 10, 10)}
+
+    def habit(ctx, a):
+        if ctx.ndim == 3:
+            return P.transition(ctx, a)
+        a = a.copy()
+        agent = lambda g: np.argwhere((g == P.AGENT) | (g == P.AGENT_T))[0]  # noqa: E731
+        for i in range(len(a)):
+            d = agent(ctx[i, -1]) - agent(ctx[i, -2])
+            hit = np.flatnonzero((P.DIRS == d).all(1))
+            if len(hit):
+                a[i] = hit[0]
+        return P.transition(ctx[:, -1], a)
+
+    assert PL.evaluate_planning(habit, ps)["plan_success"] == 1.0
+    assert PL.evaluate_planning(habit, ps, history=4)["plan_success"] < 0.5
+
+
 def test_planning_excludes_training_walls():
     ps = PL.make_planning_set(3, seed=2)
     walls = {(g == P.WALL).tobytes() for g in ps.levels}

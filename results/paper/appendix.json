@@ -1,0 +1,90 @@
+{
+ "nobump": [
+  {
+   "run": "pilot_habit_cnn_r0.5_K1_n1000_wd0.1",
+   "tag": "CnnWeakKOne",
+   "label": "CNN, $\\prep=0.5$, $K=1$",
+   "step": 50000,
+   "k": 1,
+   "train_blocked_share": 0.0,
+   "moving": 0.9988242477873666,
+   "blocked": 0.0,
+   "plan": 0.06,
+   "plan_corrected": 0.82,
+   "plan_history": null
+  },
+  {
+   "run": "pilot_habit_cnn_r0.97_K1_n1000_wd0.1",
+   "tag": "CnnStrongKOne",
+   "label": "CNN, $\\prep=0.97$, $K=1$",
+   "step": 50000,
+   "k": 1,
+   "train_blocked_share": 0.0,
+   "moving": 1.0,
+   "blocked": 0.0,
+   "plan": 0.04,
+   "plan_corrected": 0.84,
+   "plan_history": null
+  },
+  {
+   "run": "pilot_habit_cnn_r0.5_K4_n1000_wd0.1",
+   "tag": "CnnWeakKFourPA",
+   "label": "CNN, $\\prep=0.5$, $K=4$ + past actions",
+   "step": 50000,
+   "k": 4,
+   "train_blocked_share": 0.0,
+   "moving": 0.9991340371306132,
+   "blocked": 0.0,
+   "plan": 0.1,
+   "plan_corrected": 0.98,
+   "plan_history": 0.06
+  },
+  {
+   "run": "pilot_habit_cnn_r0.97_K4_n1000_wd0.1",
+   "tag": "CnnStrongKFourPA",
+   "label": "CNN, $\\prep=0.97$, $K=4$ + past actions",
+   "step": 50000,
+   "k": 4,
+   "train_blocked_share": 0.0,
+   "moving": 0.9997219132369299,
+   "blocked": 0.0,
+   "plan": 0.06,
+   "plan_corrected": 0.96,
+   "plan_history": 0.04
+  },
+  {
+   "run": "pilot2_cnn_r0.997_K4fo_n1000_wd0.1",
+   "tag": "CnnStrongerKFour",
+   "label": "CNN, $\\prep=0.997$, $K=4$",
+   "step": 50000,
+   "k": 4,
+   "train_blocked_share": 0.0,
+   "moving": 0.9967191275449936,
+   "blocked": 0.0,
+   "plan": 0.08,
+   "plan_corrected": 0.96,
+   "plan_history": 0.06
+  },
+  {
+   "run": "pilot2_tf_r0.97_K4pa_n1000_wd0.1",
+   "tag": "TfStrongKFourPA",
+   "label": "Transformer, $\\prep=0.97$, $K=4$ + past actions",
+   "step": 50000,
+   "k": 4,
+   "train_blocked_share": 0.0,
+   "moving": 1.0,
+   "blocked": 0.0,
+   "plan": 0.04,
+   "plan_corrected": 1.0,
+   "plan_history": 0.04
+  }
+ ],
+ "transformer": {
+  "hold": 5003,
+  "switch": 6298,
+  "peak_habit": 0.05322265625,
+  "peak_habit_step": 1992,
+  "steps": 50000,
+  "n_params": 843401
+ }
+}
