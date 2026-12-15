@@ -65,6 +65,12 @@ def summarise(run: Path) -> dict:
     pk = max(rows, key=lambda r: r[hab])
     out |= {"peak_habit": pk[hab], "peak_habit_step": pk["step"]}
     by_step = {r["step"]: r for r in rows}
+
+    def at(step: int) -> dict:
+        """The evaluation at a checkpoint step, or the nearest one (transformer checkpoints
+        are saved at fewer steps than evaluations, and not always at the same ones)."""
+        return by_step.get(step) or min(rows, key=lambda r: abs(r["step"] - step))
+
     # Held-out accuracy reached while the model still ignores the action on moving swaps.
     blind = [r[new] for r in rows if r[mov] < 0.05]
     out["blind_heldout"] = max(blind) if blind else None
@@ -79,9 +85,9 @@ def summarise(run: Path) -> dict:
         out[f"blocked{w}"] = window_mean(cst, b, lo, hi)
         out[f"plan{w}"] = window_mean(ast, plan, lo, hi)
     # Planning at the first checkpoint where held-out accuracy reaches 0.98.
-    hit = [(s, x) for s, x in zip(ast, plan) if by_step[s][new] >= 0.98]
+    hit = [(s, x) for s, x in zip(ast, plan) if at(s)[new] >= 0.98]
     out["plan_at98"], out["plan_at98_step"] = (hit[0][1], hit[0][0]) if hit else (None, None)
-    out["heldout_at98"] = by_step[hit[0][0]][new] if hit else None
+    out["heldout_at98"] = at(hit[0][0])[new] if hit else None
     out["final_plan"], out["final_blocked"] = plan[-1], b[-1]
     # Planning with path history (plan_history.py), when every checkpoint has it.
     ph = {r["step"]: r["plan_success"] for r in read_jsonl(run / "plan_history.jsonl")}

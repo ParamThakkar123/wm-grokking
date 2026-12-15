@@ -22,7 +22,9 @@ for job in cnn:1:0.5:1:20000 cnn:2:0.5:1:20000 cnn:1:0.997:1:20000 cnn:2:0.997:1
     --history $k --n-train 1000 --wd 0.1 --steps $steps --eval-start 100 --evals-per-decade 30 \
     --ckpts-per-decade $ckpts --seed $s --data-seed $s --out $run --quiet --resume >> $log 2>&1 \
     || { echo "training failed: $run"; exit 1; }
-  python -m wm_grokking.analyze $run --planning 50 --no-internals >> $log 2>&1 \
+  # Skip planning when every checkpoint already has it (a restart would redo it all).
+  n_ck=$(ls $run/ckpt | wc -l); n_an=$(cat $run/analysis.jsonl 2>/dev/null | wc -l)
+  [ "$n_ck" = "$n_an" ] || python -m wm_grokking.analyze $run --planning 50 --no-internals >> $log 2>&1 \
     || { echo "planning failed: $run"; exit 1; }
   echo "$(date +%H:%M) done $run"
 done

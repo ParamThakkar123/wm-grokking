@@ -17,6 +17,7 @@
 \graphicspath{{../results/paper/}}
 \input{../results/paper/numbers.tex}
 \input{../results/paper/appendix.tex}
+\input{../results/paper/tf_numbers.tex}
 
 \title{Held-Out Accuracy Hides What World Models Ignore:\\
 Habits and Blocked Moves over Training}
@@ -94,7 +95,9 @@ immovable box, and the correct prediction is that nothing changes.}\label{fig:ov
   other moves, and later with stronger habits; with one frame they are learned early
   (Section~\ref{sec:blocked}).
 \item Held-out one-step accuracy does not predict planning: it is near perfect long
-  before planning works, whatever the habit strength (Section~\ref{sec:planning}).
+  before planning works, whatever the habit strength (Section~\ref{sec:planning}). The
+  habit phase and this planning lag also appear in a transformer
+  (Appendix~\ref{app:transformer}).
 \item A practical point for data collection: with a collector that never bumps into
   obstacles, every model we trained, CNN or transformer, got \NoBumpBlockedMax\% of
   blocked moves right and solved at most \NoBumpPlanMax\% of levels; correcting
@@ -228,8 +231,10 @@ not tested, is that in the data blocked moves occur only as bumps that repeat th
 previous move, so a model can learn ``a repeated move into an obstacle does nothing''
 before it learns the same for a new move, and stronger habits make the repeated case
 more typical. The one-frame controls fit this reading: they cannot see the previous
-move, and over steps 1k--3k they get \WeakKOneBlockedEarly\% ($\prep=0.5$) and
-\StrongKOneBlockedEarly\% ($\prep=0.997$) of blocked swaps right (one seed each).
+move, and over steps 1k--3k they get \WeakKOneBlockedEarly\% ($\prep=0.5$, range
+\WeakKOneBlockedEarlyMin--\WeakKOneBlockedEarlyMax\%) and \StrongKOneBlockedEarly\%
+($\prep=0.997$, \StrongKOneBlockedEarlyMin--\StrongKOneBlockedEarlyMax\%) of blocked
+swaps right.
 
 \begin{figure}[t]\centering
 \includegraphics[width=.55\linewidth]{fig_blocked}
@@ -287,10 +292,9 @@ of a blocked move at all.
 \section{Limitations}
 One environment, small and fully observable, with exact discrete rules; the model
 reads the exact state, so it has no perception problem. One architecture in the main
-results (a CNN); a transformer pilot on earlier data is in
-Appendix~\ref{app:transformer}. Three seeds per setting, 50 planning levels, and
-planning success varies by tens of points between neighbouring checkpoints. The
-one-frame controls have one seed each. Path history is only one way to give the
+results (a CNN); a transformer, with one seed per setting, is in
+Appendix~\ref{app:transformer}. Three CNN seeds per setting, 50 planning levels, and
+planning success varies by tens of points between neighbouring checkpoints. Path history is only one way to give the
 planner a heading; a planner that also replays real past frames may differ. We have not
 trained standard world models (IRIS, DreamerV3, LeWorldModel) on this data; the swap
 probe applies to them by decoding predicted frames, and that is the next step.
@@ -323,14 +327,39 @@ path history (``history'')
 column is off their training distribution).}\label{tab:nobump}
 \end{table}
 
-\section{Transformer pilot}\label{app:transformer}
-A transformer (one token per cell plus an action token, 4 layers, width 128, $K=4$
-frames and the 3 previous actions) trained for \TfSteps{} steps on data without
-bumps at $\prep=0.97$ behaves like the CNNs in Table~\ref{tab:nobump}. It is slower:
-held-out accuracy stays $\ge 95\%$ from step \TfHold{} and moving swaps from step
-\TfSwitch, and it follows the habit on at most \TfPeakHabit\% of swaps. With one
-seed and no blocked moves in its data, we do not draw conclusions about
-architecture from it.
+\section{Transformer}\label{app:transformer}
+We trained a transformer (one token per cell plus an action token, 4 layers, width 128,
+$K=4$ frames, no past actions) on the data with blocked moves at $\prep=0.5$ and
+$0.997$, one seed each, for \TfNewSteps{} steps; it learns more slowly than the CNN.
+Table~\ref{tab:tf} uses the measures of Table~\ref{tab:main}, with a further window
+for steps 20k--50k; planning is evaluated at 8 checkpoints per decade.
+
+\begin{table}[h]\centering\small
+\resizebox{\linewidth}{!}{\input{../results/paper/table_tf.tex}}
+\caption{Transformer on the data with blocked moves, one seed per setting. ``Blind
+held-out'': the highest held-out accuracy while the model gets under 5\% of moving
+swaps right. Other columns as in Table~\ref{tab:main}.}\label{tab:tf}
+\end{table}
+
+Two results carry over from the CNN. First, the habit phase: at $\prep=0.997$ the
+transformer reaches \TfStrongBlindHeldout\% exact held-out accuracy while ignoring the
+action and follows the habit on up to \TfStrongPeakHabit\% of swaps, against
+\TfWeakBlindHeldout\% and \TfWeakPeakHabit\% at $\prep=0.5$. Second, the planning lag,
+which is longer: at the first checkpoint where held-out accuracy reaches 98\% it solves
+\TfWeakPlanAtNinetyEight\% ($\prep=0.5$) and \TfStrongPlanAtNinetyEight\% ($\prep=0.997$)
+of the levels, and \TfWeakPlanLong\% and \TfStrongPlanLong\% on average over steps
+20k--50k. Path history changes little (\TfWeakPlanHistLong\% and \TfStrongPlanHistLong\%
+over steps 20k--50k). The ordering of blocked moves by habit strength does not carry
+over: the transformer trained on weak habits is slower at everything, including reading
+the action (held-out and moving swaps stay $\ge 95\%$ from step \TfWeakHold{} against
+\TfStrongHold{}), and its blocked swaps follow later too. With one seed we do not read
+more into this difference.
+
+\paragraph{Pilot on data without blocked moves.} An earlier transformer with the 3
+previous actions as input, trained for \TfSteps{} steps on data without bumps at
+$\prep=0.97$, behaves like the CNNs in Table~\ref{tab:nobump}: held-out accuracy stays
+$\ge 95\%$ from step \TfHold{} and moving swaps from step \TfSwitch, it follows the habit
+on at most \TfPeakHabit\% of swaps, and it gets no blocked swap right.
 
 \section{Training and evaluation details}
 Data: 2{,}500 training layouts with 4 episodes each, 256 held-out episodes on new
