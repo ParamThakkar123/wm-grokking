@@ -1,169 +1,125 @@
-# Author A crunch plan, 16–22 Dec 2026 — Implementation Plan
+# Author A plan to the ICWM 2027 deadline (8 Jan 2027 AoE)
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (native) to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Pull before starting; push after every task (cloud sessions continue from GitHub).
+> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans. Checkbox steps. Fetch + pull `main` before starting; every piece of work on its own branch, pushed, with a PR into `main` (never push to `main`). Commits and PRs in Jay's name only.
 
-**Goal:** Produce Author A's results for "Do World Models Learn Habits Before Actions?" (ICWM 2027, deadline 22 Dec AoE, internal 20 Dec): habit pilot, reduced p × weight-decay sweep with K=1 control, planning-vs-switch, and one mechanism probe. Numbers freeze 19 Dec 23:59 IST.
+**Goal:** Strengthen "Held-Out Accuracy Hides What World Models Ignore: Habits and Blocked Moves over Training" with Author A's experiments: test the paper's blocked-move explanation, add the weight-decay and data-size axes, and make the planning numbers less noisy. Freeze numbers on **3 Jan**, submit on **7 Jan**.
 
-**Architecture:** Existing `wm_grokking` pipeline: `data.generate` (habit policy) → `train.py` (CNN/transformer, history K, swap probe logged per eval) → `summarize.py` (switch/fit steps, phase diagram) → `analyze.py` (planning, internals per checkpoint). Runs are CPU-only on Jay's side; run metrics (not checkpoints) are committed under `results/runs/` so cloud sessions and Author B can read them.
+**Architecture:** Param's merged pipeline. `data.generate --policy habit --p-repeat r --p-bump 0.5` → `train.py` (CNN w128 L4, K=4, 20k steps, 30 evals/decade, 15 ckpts/decade) → `analyze --planning 50` and `plan_history` → `common_swap` (shared swap sets from the r0.5 and r0.997 data) → `paper_results` / `appendix_results` → `results/paper/*.tex` macros → `paper/main.tex`. Rebuild everything with `scripts/paper_update.sh`.
 
-**Tech Stack:** Python 3.13, numpy, gymnasium, PyTorch (CPU wheel), matplotlib, pytest. Project venv `.venv`.
+**Tech Stack:** Python 3.13, numpy, PyTorch CPU (`.venv`), Git Bash for `scripts/*.sh`, LaTeX (`latexmk`) for the paper.
 
-**Spec:** `docs/plan_v2.md` (core question, Step 0–5), plan PDF v2 (13 Nov) as summarised in the 16 Dec session; this file supersedes their dates.
+**Spec:** `docs/plan_v2.md` (with the 8 Jan deadline), `paper/main.tex` (current draft), this file.
 
-## Audit (16 Dec 2026)
+## State on 16 Dec (after pulling `c3b8447`)
 
 | Item | State |
 |---|---|
-| Git | One commit on GitHub (`6a165c6`, 15 Nov, by Param). No branches, PRs, or later work pushed. |
-| **`wm_grokking/data/`** | **Missing everywhere on GitHub.** `.gitignore` had `data/`, which also matched the package. `generate.py` (LifeSpec, PushSpec incl. `policy="habit"`, `p_repeat`, SplitSizes, build/write_splits, hashes), `dataset.py` (EnvInfo, Split, load_split/info, read_manifest, transitions, cache), `episode_io.py`. Every train/eval/test module imports it, so **nothing runs**. Fixed `.gitignore` to root-anchored patterns. |
-| Runs / results | None in the repo (`runs/` is ignored). Step 0 pilot status unknown — only on Param's machine if anywhere. |
-| Habit pieces | Swap probe (`eval/metrics.py: make_swap_set, swap_probe`), K-frame history + past actions (models, `train.py --history --past-actions`) present and tested. |
-| Gaps for the habit study | `summarize.py` has no switch step (only the old grok step); `sweep.py` has no habit/p_repeat/K groups; `eval/planning.py` and `eval/internals.py` ignore history (no K>1 planning, no prev- vs current-action probe). |
-| Paper | `paper/main.tex` is the old "Do World Models Grok Physics?" skeleton; every results section is `\todo`. No `refs.bib`. |
-| Env (Jay's laptop) | 16 logical cores, 16 GB RAM, no GPU. `.venv` with CPU torch. |
-| Standard WMs | IRIS 0.10 steps/s on the 3050 (≈5.8 days / 50k) — infeasible. Dreamer V2 ≈6 steps/s (≈2.3 h / 50k) — feasible. DreamerV3 untested at length. LeWM not integrated. |
+| Deadline | **8 Jan 2027 AoE**, checked on icwm.cc/call-for-papers on 16 Dec (Param found it on 8 Dec). 9 pages; refs and appendix excluded; single-blind, names included; OpenReview; the paper must be self-contained (reviewers need not read the appendix). |
+| Data package | `wm_grokking/data/` is on `main` (Param's original, PR #1). The 16 Dec rebuild is discarded. |
+| Done (Param, RTX 3050) | CNN K=4 at p_repeat 0.5 / 0.9 / 0.997 × 3 seeds; K=1 controls × 3 seeds; transformer K=4 at 0.5 / 0.997 (seeds 0–2 per the last commit); pilots without bumps (appendix A); path-history planning; shared swap sets; every paper number generated as macros. |
+| Paper | Full draft: abstract, intro, related work, setup, results (habit phase, blocked moves, planning), what to measure, limitations, appendices A–C, checklist. Remaining `\todo`: author names, repository link. |
+| Findings | (i) Habit phase is real but short: at p=0.997 held-out accuracy reaches 74% while ignoring the action; moving swaps stay ≥95% from step 772 vs 543 at p=0.5. (ii) Blocked swaps lag with K=4 (59% at p=0.997 vs 84% at 0.5 over steps 1k–3k), not with K=1 (97–98%). (iii) Planning lags held-out accuracy at every habit strength (6–18% solved when held-out first reaches 98%). |
+| Gaps a reviewer will raise | (a) The blocked-move explanation is "plausible, not tested" (§4.2). (b) Only weight decay 0.1 and n=1000; the plan's "what controls the switch" axes (wd, data size) are missing. (c) Planning on 50 levels "varies by tens of points between neighbouring checkpoints". (d) No standard world model (IRIS/Dreamer/LeWM). (e) Switch steps sit on a 30-per-decade grid (615, 663, 715, 772): a 4-evaluation difference. |
+| Compliance | `icwm.sty` is in its default anonymous mode and the code link is "anonymous repository link", but ICWM is single-blind and says **"Authors should not anonymize"**. Must be fixed before submission. |
+| Run outputs | `runs/` and `data/` are gitignored; Param's run folders exist only on his laptop, so `paper_results` can't be rerun elsewhere. |
 
-## Decisions (recommended defaults; Jay/Param can override)
+## Decisions
 
-1. **D1 data package:** Param pushes `wm_grokking/data/` today (it exists only on his machine). If it is not on GitHub by 17 Dec 10:00 IST, Jay's side rebuilds it from the test suite's interface (Task 1b). Ask Param also for any Step 0 run folders (`runs/…/metrics.jsonl`, `config.json`).
-2. **D2 CPU model tier:** CNN (width 64, 4 layers) is the main CPU model. Transformer is reduced (width 64, 2 layers, batch 64) and only for the pilot + 1 sweep slice, unless Param's GPU takes the transformer slice.
-3. **D3 Standard WMs (Param):** Dreamer V2 only, on habit data p ∈ {0.5, 0.99}, default vs wd 1.0. Drop IRIS default, DreamerV3, LeWM. IRIS only as reduced config if time remains.
-4. **D4 Go/no-go:** 17 Dec 22:00 IST from the pilot. If no lag at 0.97, try 0.99/0.997 and frames-only (no past actions) on 18 Dec morning; if still none by 18 Dec 14:00, switch to the fallback framing ("habit audit": world models trained on habitual data follow habits; switch only with ≥X intervention), same sweep, different story.
-5. **D5 Fit definition (measurement bug in the plan):** under the momentum policy a fraction ≈(1−p) of steps are turns, predictable only from the action. A pure habit model's in-distribution accuracy is capped near p (0.97 at p=0.97), so "fit = in-dist ≥ 0.99" cannot precede action reading and the lag is undetectable by construction at p ≤ 0.99. Recommended: fit step = `test_new/habitual/grid_acc` (steps with a_t = a_{t-1}) stays ≥ 0.99; also log `test_new/turn/grid_acc` (a_t ≠ a_{t-1}) as a second switch signal. Added to Task 3b **before any run starts**.
-6. **D6 Paper title/framing:** change `main.tex` title to the habits framing now (Param owns text; Jay supplies numbers/figures by 19 Dec).
+1. **D1 Mechanism experiment (recommended: yes, top priority).** New collector option `--bump-mode turn`: when the previous move has just become blocked, the bump uses a *different* blocked move instead of repeating the previous one. Same trigger and probability as `p_bump`, so the blocked share stays about the same. If the paper's explanation is right, K=4 blocked swaps over 1k–3k rise to the K=1 level (~97%) and the habit ordering disappears. Either result goes in §4.2 and turns "not tested" into a test.
+2. **D2 What-controls axes.** Weight decay {0, 1.0} (0.1 exists) × p {0.5, 0.997} × 3 seeds, and data size n {300, 4000} (1000 exists) × p {0.5, 0.997} × 2 seeds. Recommended placement: one compact figure or table in §4, with detail in an appendix.
+3. **D3 Shared run outputs.** Commit each run's small outputs (`config.json`, `metrics.jsonl`, `analysis*.jsonl`, `done.json`, the common-swap output) under `results/runs/<run>/`, never `*.pt`. Param pushes his existing runs the same way, so `paper_results` can be rebuilt by anyone.
+4. **D4 Planning noise.** Re-score selected checkpoints (first held-out ≥98%, and the 1k–3k and 8k–20k windows) on 200 levels instead of 50. Whoever holds the checkpoints runs it; for Param's runs that is Param, or he shares `ckpt/` through a drive.
+5. **D5 Standard world model (Param, decided 16 Dec):** Dreamer V2 only, world-model-only on the r0.5 and r0.997 bump data, default vs weight decay 1.0, swap probe across checkpoints. With the extra time this is feasible and closes gap (d).
+6. **D6 Anonymity (Param, paper owner):** switch `icwm.sty` to the non-anonymous mode with names, and link the public GitHub repository.
+
+## Compute (CPU; measured 16–17 Dec, Task 2)
+
+Laptop: 16 logical cores, 16 GB. Cloud Claude Code sessions (CPU) take whole shards and push run outputs as PRs (`results/runs/…`). One run = training 20k steps + planning on 15 checkpoints/decade + path-history planning. Fill in after the benchmark:
+
+| Config | s/step (threads) | run incl. planning | concurrent on laptop |
+|---|---|---|---|
+| CNN w128 L4 K4, batch 256 | _tbd_ | _tbd_ | _tbd_ |
+
+## Experiments (all Push-world, CNN w128 L4, K=4, 20k steps, n=1000, wd 0.1 unless noted; names as `gate_cnn_…` so paper_results finds them)
+
+| ID | What | Data | Runs |
+|---|---|---|---|
+| E1 | Turn-bump collector (D1), K=4, seeds 0–2 | r0.5 / r0.997, `--bump-mode turn` | 6 |
+| E1c | Turn-bump K=1 control, seed 0 | same | 2 |
+| E2 | Weight decay 0 and 1.0, seeds 0–2 | r0.5_b0.5 / r0.997_b0.5 | 12 |
+| E3 | Data size n=300 and 4000, seeds 0–1 | r0.5_b0.5 / r0.997_b0.5 | 8 |
+| E4 | 200-level planning re-score (D4) | my runs; Param's on his side | 0 new |
+| E5 (if time) | Dense evaluations 300–1500 (100 per decade) for the switch timing, seed 0 | r0.5 / r0.997 | 2 |
+
+Total 28–30 CNN runs.
+
+## Day by day (IST)
+
+| Day | Jay (Author A) | Param (Author B) |
+|---|---|---|
+| **Wed 16 Dec** | Sync with main; tests on CPU; regenerate r0.5 / r0.997 data and check it matches the paper's data stats; plan (this file, PR). | Push run outputs (D3); confirm D1, D2, D6. |
+| **Thu 17** | Task 1 (`--bump-mode turn`, PR); Task 2 (benchmark, `--threads`, parallel runner); generate turn-bump data; start E1 on the laptop. | Dreamer V2 set-up on bump data. |
+| **Fri 18 – Sun 20** | E1 running; Task 3 (results sync, PR); E2 shards to cloud sessions. **20 Dec: E1 go/no-go**, then write the §4.2 paragraph. | Dreamer V2 runs. |
+| **Mon 21 – Thu 24** | E2 done, E3 on laptop + cloud; Task 4 (planning re-score at 200 levels); common_swap and plan_history on all new runs. | Dreamer V2 scoring; anonymity fix (D6). |
+| **25 – 27 Dec** | Light: queue E3/E5 leftovers, no new code. | — |
+| **Mon 28 – Thu 31** | Task 5 (paper_results macros, figure and table for E1–E3); draft text for §4.2 and the new what-controls paragraph and appendix; PRs. | Integrate Dreamer V2 (Fig 5 / appendix), related-work pass. |
+| **Fri 1 – Sun 3 Jan** | `scripts/paper_update.sh` end to end from `results/runs`; **freeze numbers 3 Jan 23:59**. | Full-draft read. |
+| **Mon 4 – Wed 6** | Check every number against `results/paper/summary.json`, page count ≤ 9, checklist answers, README release notes; repository public. | Final text, abstract, OpenReview form; at least one author registered as a reviewer. |
+| **Thu 7 Jan** | **Submit on OpenReview**; arXiv. | Same. |
+| **Fri 8 Jan** | Buffer only (deadline AoE = 9 Jan ~17:30 IST). | — |
 
 ## Global Constraints
 
-- Env: Push-world 10×10 only (Life dropped: no natural habit).
-- Metrics definitions: switch step = first eval from which `test_new/swap/swap_acc` stays ≥ 0.95; fit step = first eval from which in-distribution accuracy on habitual steps (`test_new/habitual/grid_acc`, D5) stays ≥ 0.99 — the plan's whole-split `test_new/grid_acc` is kept as `fit_step_all`; delay = switch / fit.
-- Every run: `--steps 20000` CPU default (extend only runs still mid-transition), evals ≥ 10/decade, `--resume`.
-- Commits in Jay's git identity only; no Claude attribution in commits/PRs.
-- `results/runs/<run>/` holds `config.json`, `metrics.jsonl`, `done.json`, `analysis.jsonl` only — never `*.pt`.
-
-## Compute budget (CPU, measured in Task 2; estimates until then)
-
-| Config | est. s/step | 20k steps |
-|---|---|---|
-| CNN w64 L4, K=4, batch 256, 4 threads | ~0.15 | ~50 min + eval |
-| Transformer w64 L2, K=4 (401 tokens), batch 64, 4 threads | ~0.6 | ~3.5 h |
-
-Laptop: 4 concurrent runs × 4 threads ≈ 4 CNN runs/hour → ~60–70 CNN runs over 17–19 Dec nights included. Cloud CPU sessions add shards (`sweep --shard i/k`), push results on completion.
-
-## Experiment matrix (all Push-world, n = 1000 train episodes unless noted)
-
-| Group | Model | p_repeat | wd | K / past | n | seeds | runs |
-|---|---|---|---|---|---|---|---|
-| pilot (Step 0) | CNN | 0.97, 0.5 | 0.1 | K4+acts; and 0.97 K1 | 1k | 1 | 3 |
-| pilot-tf | TF small | same as above | 0.1 | same | 1k | 1 | 3 (Param GPU or CPU) |
-| habit (Fig 2) | CNN | 0.5, 0.9, 0.97, 0.99, 0.997 | 0, 0.1, 1.0 | K4+acts | 1k | 2 | 30 |
-| habit_k1 (control) | CNN | 0.97, 0.99 | 0, 0.1, 1.0 | K1 | 1k | 2 | 12 |
-| habit_frames | CNN | 0.99 | 0.1, 1.0 | K4 frames only | 1k | 2 | 4 |
-| habit_data | CNN | 0.99 | 0.1 | K4+acts | 300, 4000 | 2 | 4 |
-| planning (Fig 3) | — | analyse 4 runs: p 0.5/0.99 × wd 0.1/1.0 | | | | | 0 new |
-| mechanism (Fig 4) | — | prev- vs current-action probe on the same 4 runs | | | | | 0 new |
-
-Datasets: `data/habit/p{0.5,0.9,0.97,0.99,0.997}` (4000 train episodes each, so n ≤ 4000 is nested).
-
-## Day-by-day (IST)
-
-| Day | Jay (Author A) | Needs from Param (Author B) |
-|---|---|---|
-| **Wed 16** | Audit; `.gitignore` fix; venv; this plan; Tasks 3–4 (switch step, habit sweep groups) coded against the interface; CPU benchmark of models. Push. | Push `wm_grokking/data/` + any Step 0 runs. |
-| **Thu 17** | Task 1 (data package in, all tests green); generate 5 habit datasets; Task 2 benchmark; launch pilot (3 CNN) + reduced TF pilot; Task 5 (results sync). Evening: go/no-go (D4). Overnight: `habit` group shard 0/2 on laptop, shard 1/2 on cloud. | Dreamer V2 on p 0.5 / 0.99 data (2.3 h each). Rewrite intro/related work for habits framing. |
-| **Fri 18** | Remaining sweep (`habit_k1`, `habit_frames`, `habit_data`); Task 6 (history-aware planning); Task 7 (action probe). Overnight: planning + probes over checkpoints of the 4 chosen runs. | Dreamer V2 wd 1.0 runs; score swap probe across checkpoints. Setup section. |
-| **Sat 19** | Task 8 figures (Fig 1 curves, Fig 2 phase p × wd, Fig 3 planning vs switch, Fig 4 probes) + `results/summary.csv`. **Freeze numbers 23:59.** Write results paragraphs (numbers + one-line claims) for Param. | Integrate Fig 5 (Dreamer). Draft all sections. |
-| **Sun 20** | Read the full draft, check every number against `summary.csv`, limitations; release-ready README. **Internal submission.** | Abstract, OpenReview form, refs.bib. |
-| **Mon 21** | Buffer: reruns of anything broken; code release tag. Submit to OpenReview. | arXiv package. |
-| **Tue 22** | Deadline buffer only. | — |
+- Never push to `main`; one branch and one PR per task. No Claude attribution in commits or PRs.
+- Every result number in the paper comes from `results/paper/*.tex` macros written by code; nothing typed by hand.
+- New runs use exactly the gate settings: `--model cnn --history K --n-train 1000 --wd 0.1 --steps 20000 --eval-start 100 --evals-per-decade 30 --ckpts-per-decade 15 --seed s --data-seed s`, then `analyze --planning 50 --no-internals`, then `plan_history`.
+- Data via `data.generate --policy habit --p-repeat r --p-bump 0.5 --n-train-layouts 2500 --seqs-per-layout 4` (seed 0).
 
 ## Review Focus
 
-- Swap set empty or tiny at p=0.5 (few a_t == a_{t-1} steps) → `swap_acc` NaN must not crash summary; report `n` per run.
-- Runs that never reach fit/switch within 20k steps → phase `no_fit` / `habit_only`, plotted as censored (≥20k), not dropped.
-- A K=1 model can't follow history: its `habit_rate` is the chance that the habit move equals a model guess — compare to the 0.5 control, not to 0.
-- Resumed runs must not duplicate metric rows (train.py truncates; sync must copy after truncation).
-- Planning with K>1 starts with padded history (`none` actions) — the habit cannot bias step 1; report success with a fixed warm-start history too.
+- Regenerated data must equal Param's: compare repeat and blocked shares with `\WeakRepeatShare` / `\StrongBlockedShare` etc. in `results/paper/numbers.tex`, and the manifest hashes once Param pushes his manifests.
+- CPU runs vs GPU runs: Param trained with bf16 on CUDA, CPU runs fp32. Rerun one existing gate setting (r0.997 seed 0) on CPU and check that the switch and blocked numbers fall inside the seed ranges before mixing CPU and GPU runs in one table.
+- Turn-bump: the blocked share must stay comparable to `--bump-mode repeat` at the same p; report both.
+- With `--bump-mode turn` the bump breaks the repeat, so the measured repeat share drops slightly; report it.
+- Windows: `scripts/*.sh` call `python`; run them from Git Bash with `.venv/Scripts` on PATH.
 
 ---
 
-### Task 1: Restore `wm_grokking/data/`
+### Task 1: `--bump-mode turn` in the habit collector
 
-**Files:** Create `wm_grokking/data/{__init__,generate,dataset,episode_io}.py` (from Param — preferred) ; Modify `.gitignore` (done).
+**Files:** Modify `wm_grokking/data/generate.py` (`PushSpec.bump_mode: str = "repeat"`, CLI `--bump-mode {repeat,turn}`, round trip through the manifest); Test: `tests/test_habits.py`.
 
-**Interfaces (Produces, as the tests use them):** `G.PushSpec(policy=, p_repeat=, probe_per_config=)` with `.rollout(layouts, rng) -> (r, ok)`, `.sample_layouts(rng, n)`, `.encode`, `.holdout_enc`, `.transition`, `.rewards`, `.extra_obs`, `.name`; `G.LifeSpec`; `G.SplitSizes(...)`; `G.build_splits(spec, sizes, seed)`; `G.write_splits(spec, splits, out)`; `G.SPLITS`; `G.grid_hash`, `G.seq_hash`; `G.spec_from_manifest(manifest)`; `dataset.EnvInfo` (name, height, width, n_values, n_actions, n_cells, wrap, pad_value, has_heads), `Split(name, states, actions, rewards, solved, layouts, files)` with `.take`, `len`; `env_info`, `load_info`, `load_split(dir, split, limit=None)`, `read_manifest`, `transitions`, `_cache_path`, `_load_files`; `episode_io.load_arrays`.
+- [ ] **Step 1:** Tests: `test_turn_bumps_are_not_repeats`: with `policy="habit", p_repeat=0.997, p_bump=1.0, bump_mode="turn"`, every blocked step t ≥ 1 (state unchanged) has `a_t != a_{t-1}`, and the blocked share is > 0; `test_repeat_bump_unchanged`: `bump_mode="repeat"` gives byte-identical rollouts to the current default for a fixed seed (old data stays reproducible); `test_bump_mode_round_trips_through_manifest`.
+- [ ] **Step 2:** Run `pytest tests/test_habits.py -q` → the 3 new tests FAIL.
+- [ ] **Step 3:** Implement: on a triggered bump with `turn`, pick uniformly among allowed moves that are blocked (`allowed` and not `moving`) and differ from `prev`; if there are none, fall back to repeating `prev`. The trigger and the random draws are unchanged for `repeat`.
+- [ ] **Step 4:** Tests PASS; whole suite PASS. Branch `jay/bump-mode-turn`, PR.
 
-- [ ] **Step 1:** `git pull`; confirm `wm_grokking/data/*.py` exist and are tracked (`git ls-files wm_grokking/data`).
-- [ ] **Step 2:** Run `.venv\Scripts\python -m pytest -q` → Expected: all pass (torchwm tests skipped).
-- [ ] **Step 3 (only if Param's copy is unavailable by 17 Dec 10:00 — Task 1b):** rebuild the modules to the interface above, test-first using the existing `tests/test_splits.py`, `test_pushworld.py`, `test_habits.py`, `test_measures.py`; same verification as Step 2.
-- [ ] **Step 4:** Commit `wm_grokking/data` + `.gitignore`: "Track wm_grokking/data (was hidden by unanchored data/ ignore)"; push.
+### Task 2: CPU benchmark and parallel runs
 
-### Task 2: CPU benchmark and parallel runner
+**Files:** Modify `wm_grokking/train.py` (`--threads N` → `torch.set_num_threads(N)`, default unchanged); Create `scripts/jay_queue.py` (runs a list of shell-free train/analyze/plan_history commands J at a time, skipping runs with `done.json`; cross-platform); Test: `tests/test_queue.py`.
 
-**Files:** Modify `wm_grokking/train.py` (add `--threads N` → `torch.set_num_threads`); Modify `wm_grokking/sweep.py` (add `--jobs J`: run J commands concurrently, each `--threads T`); Test: `tests/test_sweep.py`.
+- [ ] **Step 1:** Test: with 3 fake jobs (one already done), `--jobs 2` runs exactly 2 and returns 0; a failing job returns non-zero and is reported.
+- [ ] **Step 2:** FAIL → implement → PASS.
+- [ ] **Step 3:** Benchmark 500 steps of the gate CNN at threads 2/4/8 and fill in the Compute table. Rerun gate r0.997 seed 0 on CPU (Review Focus: CPU vs GPU).
+- [ ] **Step 4:** PR `jay/cpu-runner`.
 
-- [ ] **Step 1:** Test `test_sweep_jobs_parallel_skips_done`: with a fake command list of 3 runs, one having `done.json`, `--jobs 2` runs exactly 2 and both finish.
-- [ ] **Step 2:** Run it → FAIL; implement with `concurrent.futures.ThreadPoolExecutor` around `subprocess.run`; run → PASS.
-- [ ] **Step 3:** Benchmark 300 steps for CNN K4 and TF-small K4 at threads 2/4/8; record s/step in this plan's Compute budget table.
-- [ ] **Step 4:** Commit, push.
+### Task 3: Run outputs in git (D3)
 
-### Task 3: Switch step and habit phases in `summarize.py`
+**Files:** Create `wm_grokking/sync_results.py`; Modify `wm_grokking/paper_results.py`, `appendix_results.py` to read `--runs` (default `runs`, falling back to `results/runs`); Test: `tests/test_sync.py`.
 
-**Files:** Modify `wm_grokking/summarize.py`; Test: `tests/test_analysis.py`.
+- [ ] **Step 1:** Test: a fake run folder with `last.pt`, `ckpt/step_10.pt`, `metrics.jsonl`, `analysis.jsonl`, `config.json` → only json/jsonl copied; a second call changes nothing; `paper_results` on the copied folder gives the same macros as on the original.
+- [ ] **Step 2:** FAIL → implement → PASS. PR `jay/results-sync`.
 
-**Produces:** `summarise_run(...)` rows gain `p_repeat`, `history`, `past_actions`, `fit_step` (on `test_new/grid_acc` ≥ 0.99), `train_fit_step` (old definition), `switch_step` (`test_new/swap/swap_acc` ≥ 0.95, stable), `delay = switch_step / fit_step`, `final_swap_acc`, `final_habit_rate`, `swap_n`, `phase ∈ {no_fit, habit_only, late_switch, immediate}` (late if delay ≥ `--delay-x`, default 3).
+### Task 4: 200-level planning re-score
 
-- [ ] **Step 1:** Tests with synthetic `metrics.jsonl`: (a) fit at 100, switch at 1000 → `phase == "late_switch"`, `delay == 10`; (b) swap never ≥ 0.95 → `habit_only`, `switch_step is None`; (c) swap NaN rows (`n == 0`) → treated as not ok, no exception; (d) switch ≤ 3 × fit → `immediate`.
-- [ ] **Step 2:** Run → FAIL; implement; run → PASS.
-- [ ] **Step 3:** Commit, push.
+**Files:** Modify `wm_grokking/analyze.py` (`--planning-levels-file` or `--tag` so a 200-level pass writes `analysis_p200.jsonl` beside the 50-level one, for chosen checkpoints only via `--steps-window lo:hi`); Test: `tests/test_analysis.py`.
 
-### Task 3b: Habitual / turn accuracies in `eval/metrics.py` (before any run)
+- [ ] **Step 1:** Test: a second pass with `--planning 200 --tag p200` writes a separate file and doesn't redo finished checkpoints.
+- [ ] **Step 2:** FAIL → implement → PASS. PR `jay/planning-200`.
 
-**Files:** Modify `wm_grokking/eval/metrics.py` (`one_step` gains a step mask; `evaluate` logs `<split>/habitual/{grid_acc,n}` and `<split>/turn/{grid_acc,n}` for `test_same`, `test_new`, `train`); Test: `tests/test_habits.py`.
+### Task 5: Paper macros, figure and table for E1–E3
 
-- [ ] **Step 1:** Tests on `habit_dir`: `habit_predictor` → `test_new/habitual/grid_acc == 1.0` and `test_new/turn/grid_acc < 0.5`; `exact_predictor` → both 1.0; step 0 of each episode counts as neither.
-- [ ] **Step 2:** FAIL → implement → PASS. Commit, push.
+**Files:** Modify `wm_grokking/paper_results.py` (macros `TurnWeakBlockedEarly`, `TurnStrongBlockedEarly`, ranges, blocked/repeat shares; wd and n table), `paper/main.tex` (§4.2 paragraph, what-controls paragraph, appendix D) in coordination with Param; Test: extend `tests/test_analysis.py` smoke test.
 
-### Task 4: Habit sweep groups
-
-**Files:** Modify `wm_grokking/sweep.py`; Test: `tests/test_sweep.py`.
-
-**Produces:** groups `pilot`, `habit`, `habit_k1`, `habit_frames`, `habit_data` exactly per the Experiment matrix; data dir `<data-dir>/p<p>`; run name `pushworld_{model}_p{p}_K{k}{a|f}_n{n}_wd{wd}_s{seed}`; `--envs` ignored for habit groups. CNN args `--width 64 --layers 4`; TF-small `--width 64 --layers 2 --heads 4 --batch 64`.
-
-- [ ] **Step 1:** Test counts: `habit` 30, `habit_k1` 12, `habit_frames` 4, `habit_data` 4, `pilot` 3; names unique; `habit_frames` commands lack `--past-actions`, all K4 others have `--history 4 --past-actions`.
-- [ ] **Step 2:** FAIL → implement → PASS. Commit, push.
-
-### Task 5: Results sync for cloud hand-off
-
-**Files:** Create `wm_grokking/sync_results.py`; Test: `tests/test_sync.py`.
-
-**Produces:** `python -m wm_grokking.sync_results --runs runs --out results/runs` copies `config.json, metrics.jsonl, done.json, analysis.jsonl` per run (skips `*.pt`), idempotent.
-
-- [ ] **Step 1:** Test: a fake run with `last.pt`, `ckpt/step_10.pt`, `metrics.jsonl` → only json/jsonl copied; second call no change.
-- [ ] **Step 2:** FAIL → implement → PASS. Commit, push.
-
-### Task 6: History-aware planning
-
-**Files:** Modify `wm_grokking/eval/planning.py`, `wm_grokking/analyze.py`; Test: `tests/test_analysis.py`.
-
-**Produces:** `bfs_plan(step, s0, max_depth, max_nodes, h: Hist | None = None, warm: tuple[np.ndarray, np.ndarray] | None = None)`: when `h.k > 1`, each frontier node carries its last K frames and K-1 actions; `step(frames (N,K,H,W), actions (N,), past (N,K-1)) -> (N,H,W)`; dedup key = current grid + last action. `analyze.py` reads `history/past_actions` from `config.json`.
-
-- [ ] **Step 1:** Tests: exact rule with K=4 solves every level optimally; `habit_predictor` (repeats previous move whenever history has one) solves fewer than exact on the same set.
-- [ ] **Step 2:** FAIL → implement → PASS. Commit, push.
-
-### Task 7: Previous- vs current-action probe
-
-**Files:** Modify `wm_grokking/eval/internals.py`, `analyze.py`; Test: `tests/test_analysis.py`.
-
-**Produces:** `action_probes(model, frames, action, past) -> {"probe/cur_action/L{i}", "probe/prev_action/L{i}"}` balanced accuracy of ridge probes on mean-pooled features per layer, on swap-set items (where current ≠ previous), written into `analysis.jsonl`.
-
-- [ ] **Step 1:** Test on synthetic features where feature = one-hot(cur) → cur ≈ 1.0, prev ≈ chance (0.25 ± 0.1).
-- [ ] **Step 2:** FAIL → implement → PASS. Commit, push.
-
-### Task 8: Habit figures
-
-**Files:** Modify `wm_grokking/summarize.py`; Test: `tests/test_analysis.py` (smoke: files written).
-
-**Produces:** `results/fig1_habit_curves.pdf` (test_new grid_acc, swap_acc, habit_rate, rule_acc vs step, log x, fit/switch lines; p 0.99 vs 0.5), `fig2_phase_p_wd.pdf` (heatmap of median delay, censored cells hatched; K1 control panel), `fig3_planning.pdf` (planning success vs step with switch line), `fig4_action_probe.pdf`, `results/summary.csv`. Follow the dataviz skill for colours.
-
-- [ ] **Step 1:** Smoke test on 2 synthetic runs → 4 PDFs + csv exist.
-- [ ] **Step 2:** FAIL → implement → PASS. Commit, push.
+- [ ] **Step 1:** Smoke test on synthetic runs: macros file contains the new names; table renders.
+- [ ] **Step 2:** FAIL → implement → PASS; `scripts/paper_update.sh` builds the PDF. PR `jay/paper-e1-e3`.
