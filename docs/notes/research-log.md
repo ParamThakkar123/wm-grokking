@@ -22,3 +22,15 @@ Newest entries at the bottom. Times are IST. Each entry: what ran, the result, a
 - **Run outputs in git** → PR #7 (`sync_results`, plan Task 3). `paper_results --runs results/runs` now works from the copied json/jsonl files. A test checks that the summaries are identical to those from the full run folder.
 - **200-level planning pass** → PR #8 (`analyze --tag p200 --plan-only --steps lo:hi`, plan Task 4). The 50-level set is exactly the first 50 of the 200 levels (checked). Reason: at 50 levels the SE is ±5–7 points, which is larger than the 82% vs 84% gap between settings.
 - **E1 timing:** training runs at ~2.5 s/step with two jobs × 6 threads, and each eval costs ~3.5 min on CPU. Most of that goes on the ~57 evals at 30 per decade. Expected finish is **~08:00 17 Dec**, not 04:00. **Decision:** keep the paper's eval density, because the switch step (543 vs 772 in the paper) needs it. A detached `scripts/e1_score.ps1` (PID 25752) waits for the queue, then runs `common_swap` with the shared sets and `axis_results`. Output goes to `logs/e1_score.out` and `results/axes/axes.md` in the e1 worktree.
+
+## 17 Dec 2026
+
+- **01:25 E1 interim** (step 894; CPU, fp32, seed 0; turn-bump data). These numbers come from the runs' own evals on their own data, so they are not the shared swap sets.
+  - **r0.997, turn bumps:** the habit phase is there.
+    - Habit rate peaks at 93% around steps 450–490.
+    - Held-out accuracy reaches 81% while moving swaps are still at 0, at step 527.
+    - Moving swaps hold ≥95% from step ~769.
+    - The paper's r0.997 repeat-bump numbers are switch 772, peak habit 78%, blind held-out 74%.
+  - **r0.5, turn bumps:** no habit phase (peak 23% for one eval, at step 390), and moving swaps hold ≥95% from step ~527. The paper's p=0.5 numbers are 543 and 12%.
+  - **Reading:** the switch step and the habit phase don't depend on whether bumps repeat, and the CPU/fp32 runs land on the GPU numbers. This partly answers the CPU-vs-GPU check under Review Focus, but it is one seed only.
+  - The blocked-swap question, which is what E1 is for, needs `common_swap`. That happens after training finishes (~08:00).
