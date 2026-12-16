@@ -1,8 +1,11 @@
-data/
+# Anchored to the repo root: an unanchored "data/" also ignored the
+# package wm_grokking/data/, which therefore never reached GitHub.
+/data/
+/runs/
+/runs_val/
+/logs/
+/.venv/
 __pycache__/
 *.egg-info/
 .pytest_cache/
-runs/
-runs_val/
 .pytest_tmp/
-logs/
