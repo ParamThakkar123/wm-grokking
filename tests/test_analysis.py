@@ -1,12 +1,13 @@
 """Planning (step 6), internal measures (3.5), analyze.py and summarize.py."""
 
 import json
+import shlex
 
 import numpy as np
 import pytest
 import torch
 
-from wm_grokking import analyze, summarize, train as T
+from wm_grokking import analyze, summarize, sweep, train as T
 from wm_grokking.data import generate as G
 from wm_grokking.data.dataset import env_info
 from wm_grokking.envs import life as L
@@ -43,6 +44,37 @@ def test_planning_set_and_planners():
     assert exact == {"plan_found": 1.0, "plan_success": 1.0, "plan_length_ratio": 1.0}
     copy = PL.evaluate_planning(lambda s, a: s.copy(), ps)
     assert copy["plan_success"] == 0.0
+
+
+def test_planning_with_path_history_exposes_a_habit():
+    """With history the planner shows the model the heading its path built up:
+    the exact rule still solves every level, a model that keeps the agent's
+    previous move whenever it sees one plans well only from still contexts."""
+    ps = PL.make_planning_set(8, seed=1)
+    shapes = []
+
+    def exact_hist(ctx, a):
+        shapes.append(ctx.shape[1:])
+        return P.transition(ctx[:, -1], a)
+
+    res = PL.evaluate_planning(exact_hist, ps, history=4)
+    assert res == {"plan_found": 1.0, "plan_success": 1.0, "plan_length_ratio": 1.0}
+    assert set(shapes) == {(4, 10, 10)}
+
+    def habit(ctx, a):
+        if ctx.ndim == 3:
+            return P.transition(ctx, a)
+        a = a.copy()
+        agent = lambda g: np.argwhere((g == P.AGENT) | (g == P.AGENT_T))[0]  # noqa: E731
+        for i in range(len(a)):
+            d = agent(ctx[i, -1]) - agent(ctx[i, -2])
+            hit = np.flatnonzero((P.DIRS == d).all(1))
+            if len(hit):
+                a[i] = hit[0]
+        return P.transition(ctx[:, -1], a)
+
+    assert PL.evaluate_planning(habit, ps)["plan_success"] == 1.0
+    assert PL.evaluate_planning(habit, ps, history=4)["plan_success"] < 0.5
 
 
 def test_planning_excludes_training_walls():
@@ -135,3 +167,58 @@ def test_first_stable():
     assert summarize.first_stable([1, 2, 3, 4], [False, True, False, True]) == 4
     assert summarize.first_stable([1, 2, 3], [True, True, True]) == 1
     assert summarize.first_stable([1, 2], [True, False]) is None
+
+
+def _habit_run(root, name, swap_lag, p=0.97, seed=0):
+    """A finished run whose swapped-action accuracy rises swap_lag evals after held-out accuracy."""
+    d = root / name
+    d.mkdir(parents=True)
+    cfg = {"env": "pushworld", "data": "gone", "model": "cnn", "n_train_episodes": 1000, "wd": 0.1,
+           "seed": seed, "layers": 4, "width": 128, "history": 4, "policy": "habit", "p_repeat": p}
+    (d / "config.json").write_text(json.dumps(cfg))
+    (d / "done.json").write_text("{}")
+    rows = [{"step": 100 * 2**i, "train/grid_acc": float(i >= 2), "test_new/grid_acc": float(i >= 2),
+             "test_new/swap/moving_swap_acc": float(i >= 2 + swap_lag),
+             "test_new/swap/habit_rate": 0.9 if i == 1 else 0.0} for i in range(6)]
+    (d / "metrics.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return d
+
+
+def test_summarize_habit_runs(tmp_path):
+    runs = tmp_path / "runs"
+    lag = summarize.summarise_run(_habit_run(runs, "lag", 2), 0.99, 0.95, 4.0)
+    assert (lag["hold_step"], lag["switch_step"], lag["switch_delay"]) == (400, 1600, 4.0)
+    assert (lag["max_gap"], lag["max_gap_step"], lag["peak_habit"], lag["peak_habit_step"]) == (1.0, 400, 0.9, 200)
+    none = summarize.summarise_run(_habit_run(runs, "nolag", 0, p=0.5), 0.99, 0.95, 4.0)
+    assert none["switch_delay"] == 1.0 and none["p_repeat"] == 0.5
+    never = summarize.summarise_run(_habit_run(runs, "never", 9), 0.99, 0.95, 4.0)
+    assert never["switch_step"] is None and never["switch_delay"] is None
+    summarize.main(["--runs", str(runs), "--out", str(tmp_path / "out")])
+    assert (tmp_path / "out" / "fig6_habit.png").exists()
+    assert not (tmp_path / "out" / "fig1_curves.png").exists()  # habit runs stay out of figures 1-4
+
+
+def test_habit_sweep_commands(capsys):
+    sweep.main(["--groups", "habit", "habit_k1", "habit_tf"])
+    cmds = capsys.readouterr().out.splitlines()
+    assert len(cmds) == 45 + 15 + 6
+    outs = [c.split("--out ")[1].split(" --steps")[0] for c in cmds]
+    assert len(set(outs)) == len(outs)
+    for c in cmds:  # every command is one train.py accepts
+        a = T.build_parser().parse_args(shlex.split(c)[3:])
+        assert a.steps == 20_000 and a.eval_start == 100 and a.seed == a.data_seed
+        assert a.history == (1 if "_K1_" in a.out else 4) and a.data.endswith("_b0.5")
+    sweep.main(["--groups", "main", "--seeds", "1"])
+    assert all("--steps 100000" in c for c in capsys.readouterr().out.splitlines())
+
+
+def test_resume_point_saved_between_evals(push_run, tmp_path, monkeypatch):
+    """A run killed between evaluations resumes from the last --save-every step."""
+    data = json.loads((push_run[1] / "config.json").read_text())["data"]
+    saved = []
+    real = T.torch.save
+    monkeypatch.setattr(T.torch, "save", lambda o, p: (saved.append(o["step"]) if "opt" in o else None, real(o, p)))
+    T.main(["--data", data, "--out", str(tmp_path / "r"), "--model", "cnn", "--width", "8", "--layers", "1",
+            "--steps", "30", "--batch", "8", "--eval-start", "30", "--save-every", "7", "--device", "cpu",
+            "--quiet", "--n-train", "4"])
+    assert {7, 14, 21, 28, 30} <= set(saved)

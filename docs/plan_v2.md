@@ -1,7 +1,8 @@
 # Plan v2: Do world models learn habits before actions?
 
 Revised 2026-11-11. Supersedes the core question of `ICWM_2027_World_Models_Grokking_Plan.pdf`;
-deadlines, format and Step 9 logistics are unchanged (submit by Dec 20, deadline Dec 22 AoE).
+format and Step 9 logistics are unchanged. **Deadline: January 8, 2027 AoE** (icwm.cc/call-for-papers,
+checked 2026-12-08; this plan first said Dec 22). Dates below predate that correction.
 
 ## Core question
 
@@ -41,6 +42,7 @@ skeleton.
 | Piece | What | Where |
 |---|---|---|
 | Habit knob | Push-world momentum policy: keep the previous move with probability `p_repeat` while it still moves the agent, else turn to another move that does | `generate.py --policy habit --p-repeat r` |
+| Blocked moves (added 2026-12-08) | When the way ahead becomes blocked, bump once with probability `p_bump` before turning. Without it the data has no blocked moves, so models plan through walls whatever the habit. The sweep uses 0.5; pilots before this date used 0 and are preliminary | `generate.py --p-bump 0.5` |
 | History | Models see K frames (and optionally the K-1 previous actions), as Dreamer and IRIS do; K = 1 is the control where no habit shortcut is possible | `train.py --history K --past-actions` |
 | Swap probe | At habitual steps of held-out trajectories, swap in a different move: `swap_acc` (predicts the move's true effect) vs `habit_rate` (predicts the habit's effect) | `eval/metrics.py`, logged as `test_new/swap/*`, `train/swap/*` |
 

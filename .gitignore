@@ -9,3 +9,10 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .pytest_tmp/
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.log
+paper/*.out

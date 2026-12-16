@@ -363,6 +363,10 @@ class SwapSet:
     action: np.ndarray  # (M,) the swapped-in action a'
     truth: np.ndarray  # (M, H, W) T(s_t, a')
     habit: np.ndarray  # (M, H, W) T(s_t, a_{t-1})
+    # (M,) the swapped-in move changes nothing (walks into a wall or pushes an
+    # immovable box). Scored apart: a behaviour policy that never bumps into
+    # walls leaves these unseen, which is a coverage gap, not a habit.
+    blocked: np.ndarray | None = None
 
 
 def make_swap_set(split: Split, spec: Any, h: Hist, n_actions: int, seed: int = 0,
@@ -372,7 +376,7 @@ def make_swap_set(split: Split, spec: Any, h: Hist, n_actions: int, seed: int = 
     n, steps = split.actions.shape
     a, s = split.actions, split.states
     cand = [(i, t) for i in range(n) for t in range(1, steps) if a[i, t] == a[i, t - 1]]
-    keep_f, keep_p, keep_a, keep_t, keep_h = [], [], [], [], []
+    keep_f, keep_p, keep_a, keep_t, keep_h, keep_b = [], [], [], [], [], []
     for j in rng.permutation(len(cand)):
         if len(keep_a) >= max_items:
             break
@@ -395,14 +399,15 @@ def make_swap_set(split: Split, spec: Any, h: Hist, n_actions: int, seed: int = 
                 keep_a.append(int(alt))
                 keep_t.append(truth)
                 keep_h.append(habit)
+                keep_b.append(bool(np.array_equal(truth, st)))
                 break
     hw = s.shape[2:]
     if not keep_a:
         return SwapSet(np.zeros((0, h.k, *hw), np.uint8), np.zeros((0, h.k - 1), np.int64),
                        np.zeros(0, np.int64), np.zeros((0, *hw), np.uint8),
-                       np.zeros((0, *hw), np.uint8))
+                       np.zeros((0, *hw), np.uint8), np.zeros(0, bool))
     return SwapSet(np.stack(keep_f), np.stack(keep_p), np.array(keep_a, np.int64),
-                   np.stack(keep_t), np.stack(keep_h))
+                   np.stack(keep_t), np.stack(keep_h), np.array(keep_b, bool))
 
 
 def swap_probe(ss: SwapSet, predict: Predictor, h: Hist = Hist()) -> dict[str, float]:
@@ -410,9 +415,16 @@ def swap_probe(ss: SwapSet, predict: Predictor, h: Hist = Hist()) -> dict[str, f
         return {"swap_acc": float("nan"), "habit_rate": float("nan"), "n": 0}
     pred = call(predict, ss.frames, ss.action, ss.past, h)["grid"]
     same = lambda x, y: (x == y).all(axis=(1, 2))  # noqa: E731
-    return {"swap_acc": float(same(pred, ss.truth).mean()),
-            "habit_rate": float(same(pred, ss.habit).mean()),
-            "n": int(len(ss.action))}
+    ok, hab = same(pred, ss.truth), same(pred, ss.habit)
+    out = {"swap_acc": float(ok.mean()), "habit_rate": float(hab.mean()),
+           "n": int(len(ss.action))}
+    if ss.blocked is not None:
+        b = ss.blocked
+        # moving: swaps whose effect is a walk or a push (the habit question);
+        # blocked: swaps that change nothing (coverage of bump-into-wall moves)
+        out |= {"moving_swap_acc": _safe_mean(ok[~b]), "moving_habit_rate": _safe_mean(hab[~b]),
+                "blocked_acc": _safe_mean(ok[b]), "blocked_share": float(b.mean())}
+    return out
 
 
 def evaluate(splits: dict[str, Split], predict: Predictor,

@@ -1,0 +1,13 @@
+\begin{tabular}{lrrrrr}\toprule
+ & \multicolumn{2}{c}{shared swaps (\%)} & \multicolumn{3}{c}{planning success (\%)}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-6}
+Model and data & moving & blocked & as trained & corrected & history\\
+\midrule
+CNN, $\prep=0.5$, $K=1$ & 100 & 0 & 6 & 82 & --\\
+CNN, $\prep=0.97$, $K=1$ & 100 & 0 & 4 & 84 & --\\
+CNN, $\prep=0.5$, $K=4$ + past actions & 100 & 0 & 10 & 98 & 6\\
+CNN, $\prep=0.97$, $K=4$ + past actions & 100 & 0 & 6 & 96 & 4\\
+CNN, $\prep=0.997$, $K=4$ & 100 & 0 & 8 & 96 & 6\\
+Transformer, $\prep=0.97$, $K=4$ + past actions & 100 & 0 & 4 & 100 & 4\\
+\bottomrule
+\end{tabular}

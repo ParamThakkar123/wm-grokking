@@ -104,6 +104,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--evals-per-decade", type=int, default=10)
     ap.add_argument("--ckpts-per-decade", type=int, default=4)
     ap.add_argument("--eval-start", type=int, default=10)
+    ap.add_argument("--save-every", type=int, default=1000,
+                    help="also write the resume point (last.pt) every this many steps; 0 = only at evals")
     ap.add_argument("--n-eval", type=int, default=256, help="episodes per eval split (train subset too)")
     ap.add_argument("--precision", choices=["bf16", "fp32"], default="bf16")
     ap.add_argument("--eval-batch", type=int, default=256, help="batch size for evaluation (GPU memory)")
@@ -218,7 +220,10 @@ def main(argv: list[str] | None = None) -> dict:
 
     aug = D4(info) if args.augment else None
     n_layouts = len({G.grid_hash(x) for x in train.states[:, 0]})
-    config = {**vars(args), "env": info.name, "n_train_episodes": len(train),
+    dspec = read_manifest(args.data)["spec"]
+    config = {**vars(args), "env": info.name,
+              "policy": dspec.get("policy"), "p_repeat": dspec.get("p_repeat"),
+              "p_bump": dspec.get("p_bump", 0.0), "n_train_episodes": len(train),
               "n_train_layouts": n_layouts, "n_test_same": len(eval_splits["test_same"]),
               "n_train_transitions": int(n_ep * T),
               "n_params": sum(p.numel() for p in model.parameters())}
@@ -304,8 +309,8 @@ def main(argv: list[str] | None = None) -> dict:
         if step in ckpt_at:
             torch.save({"model": model.state_dict(), "step": step, "config": config},
                        out / "ckpt" / f"step_{step:08d}.pt")
-        if step in eval_at or step in ckpt_at:
-            save_last()  # resume point at every eval, so an interrupted run loses little
+        if step in eval_at or step in ckpt_at or (args.save_every and step % args.save_every == 0):
+            save_last()  # log-spaced evals are far apart late on, so also save regularly
     save_last()
     (out / "done.json").write_text(json.dumps({"step": step, "final": last}, indent=1))
     return last
