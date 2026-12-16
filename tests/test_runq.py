@@ -60,6 +60,12 @@ def test_queue_runs_in_parallel_skips_done_and_reports_failures(tmp_path):
     assert all(e["OMP_NUM_THREADS"] == "3" and e["MKL_NUM_THREADS"] == "3" for e in envs)
 
 
+def test_train_only_and_device(tmp_path):
+    job = runq.Job.from_dict({"name": "z", "data": "d", "planning": 0})
+    steps = runq.build_steps(job, tmp_path, python="py", device="cuda")
+    assert len(steps) == 1 and steps[0][steps[0].index("--device") + 1] == "cuda"
+
+
 def test_read_jobs_skips_comments(tmp_path):
     p = tmp_path / "jobs.jsonl"
     p.write_text("# comment\n\n" + json.dumps({"name": "a", "data": "d", "seed": 2}) + "\n")

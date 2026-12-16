@@ -66,17 +66,20 @@ def read_jobs(path: str | Path) -> list[Job]:
     return jobs
 
 
-def build_steps(job: Job, runs_dir: str | Path, python: str = sys.executable) -> list[list[str]]:
+def build_steps(job: Job, runs_dir: str | Path, python: str = sys.executable,
+                device: str = "cpu") -> list[list[str]]:
+    """``planning: 0`` trains only (planning can be added later by rerunning with planning)."""
     out = str(Path(runs_dir) / job.name)
     train = [python, "-m", "wm_grokking.train", "--data", job.data, *GATE_TRAIN,
              "--history", str(job.history), "--seed", str(job.seed), "--data-seed", str(job.seed),
-             "--out", out, "--quiet", "--resume", "--device", "cpu", *job.args]
-    analyze = [python, "-m", "wm_grokking.analyze", out, "--planning", str(job.planning),
-               "--no-internals", "--device", "cpu"]
-    steps = [train, analyze]
-    if job.history > 1:
-        steps.append([python, "-m", "wm_grokking.plan_history", out, "--planning", str(job.planning),
-                      "--device", "cpu"])
+             "--out", out, "--quiet", "--resume", "--device", device, *job.args]
+    steps = [train]
+    if job.planning > 0:
+        steps.append([python, "-m", "wm_grokking.analyze", out, "--planning", str(job.planning),
+                      "--no-internals", "--device", device])
+        if job.history > 1:
+            steps.append([python, "-m", "wm_grokking.plan_history", out, "--planning",
+                          str(job.planning), "--device", device])
     return steps
 
 
@@ -93,7 +96,7 @@ def subprocess_runner(cmd: list[str], env: dict, log: Path) -> int:
 
 def run_queue(jobs: list[Job], runs_dir: str | Path, logs_dir: str | Path, n_jobs: int = 1,
               threads: int = 4, runner: Runner = subprocess_runner,
-              python: str = sys.executable) -> list[str]:
+              python: str = sys.executable, device: str = "cpu") -> list[str]:
     """Run every unfinished job; return the names of the jobs that failed."""
     runs_dir, logs_dir = Path(runs_dir), Path(logs_dir)
     env = {**os.environ, "OMP_NUM_THREADS": str(threads), "MKL_NUM_THREADS": str(threads)}
@@ -101,7 +104,7 @@ def run_queue(jobs: list[Job], runs_dir: str | Path, logs_dir: str | Path, n_job
 
     def one(job: Job) -> str | None:
         t0 = time.time()
-        for cmd in build_steps(job, runs_dir, python):
+        for cmd in build_steps(job, runs_dir, python, device):
             if runner(cmd, env, logs_dir / f"{job.name}.log") != 0:
                 print(f"{time.strftime('%H:%M')} FAILED {job.name}: {cmd[2]}", flush=True)
                 return job.name
@@ -123,16 +126,17 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--runs-dir", default="runs")
     ap.add_argument("--logs-dir", default="logs")
     ap.add_argument("--shard", default="0/1", help="i/k: every k-th job from i (for cloud sessions)")
+    ap.add_argument("--device", default="cpu", help="cpu, or cuda on a GPU machine")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
     i, k = (int(x) for x in a.shard.split("/"))
     jobs = read_jobs(a.jobs)[i::k]
     if a.dry_run:
         for j in jobs:
-            for cmd in build_steps(j, a.runs_dir):
+            for cmd in build_steps(j, a.runs_dir, device=a.device):
                 print(" ".join(cmd))
         return
-    failed = run_queue(jobs, a.runs_dir, a.logs_dir, a.n_jobs, a.threads)
+    failed = run_queue(jobs, a.runs_dir, a.logs_dir, a.n_jobs, a.threads, device=a.device)
     if failed:
         print("failed: " + ", ".join(failed), flush=True)
         sys.exit(1)
