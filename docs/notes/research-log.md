@@ -34,3 +34,15 @@ Newest entries at the bottom. Times are IST. Each entry: what ran, the result, a
   - **r0.5, turn bumps:** no habit phase (peak 23% for one eval, at step 390), and moving swaps hold ≥95% from step ~527. The paper's p=0.5 numbers are 543 and 12%.
   - **Reading:** the switch step and the habit phase don't depend on whether bumps repeat, and the CPU/fp32 runs land on the GPU numbers. This partly answers the CPU-vs-GPU check under Review Focus, but it is one seed only.
   - The blocked-swap question, which is what E1 is for, needs `common_swap`. That happens after training finishes (~08:00).
+- **03:30 E1 answer (preliminary).** I ran `common_swap` on the shared sets for checkpoints at steps 1122–2778. That is every checkpoint in the 1k–3k window, scored on scratch copies so training wasn't touched. Each figure is the mean over the two sets: seed 0, CPU.
+
+  | Data, K=4 | Blocked swaps 1k–3k | Paper, repeat bumps | Paper, K=1 |
+  |---|---|---|---|
+  | p=0.5, turn bumps | **86%** (range 70–97% across checkpoints) | 84% | 97% |
+  | p=0.997, turn bumps | **92%** (85–97%) | 59% | 98% |
+
+  - **Reading:**
+    - The strong-habit deficit is nearly gone (59% → 92%), and the ordering by habit strength disappears; strong is now at or above weak. So the repeat-only bumps explain *why strong habits delay blocked moves*.
+    - The weak-habit level barely moves (84% → 86%), and both stay below K=1 (97–98%). A smaller delay from past frames remains that the repeat-bump story does not explain.
+    - This is the "partly holds" case: §4.2 should present the habit-strength ordering as explained and the residual K=4 vs K=1 gap as open. That means variant A for the ordering and variant B's wording for the residual (`docs/notes/e1-text-draft.md`).
+  - **Caveats:** one seed, CPU fp32, and a noisy curve (p=0.5 dips to 70% at step 1765). The GPU seeds 0–2 in PR #5's queue are what the paper should use. The 3k–8k window and the full table come after training ends (~08:00, `scripts/e1_score.ps1`).
