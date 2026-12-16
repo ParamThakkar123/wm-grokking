@@ -38,7 +38,9 @@ Laptop: 16 logical cores, 16 GB. Cloud Claude Code sessions (CPU) take whole sha
 
 | Config | s/step (threads) | run incl. planning | concurrent on laptop |
 |---|---|---|---|
-| CNN w128 L4 K4, batch 256 | _tbd_ | _tbd_ | _tbd_ |
+| CNN w128 L4 K4, batch 256 | 3.8 (2) / 2.1 (4) / 1.7 (8) | ~10 h train + far more for planning (inference ~3 ms/state) | 2 × 6 threads |
+
+**Consequence (16 Dec):** the full E1–E3 matrix runs on Param's GPU (`jobs/gpu_e1_e3.jsonl`, `runq --device cuda`, ~12 GPU-hours, PR #5). The laptop runs E1 seed 0 to 8k steps without planning, plus analysis (common swaps, paper macros). Cloud sessions only for light jobs.
 
 ## Experiments (all Push-world, CNN w128 L4, K=4, 20k steps, n=1000, wd 0.1 unless noted; names as `gate_cnn_…` so paper_results finds them)
 
