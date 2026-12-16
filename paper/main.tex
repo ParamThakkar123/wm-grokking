@@ -1,7 +1,10 @@
 % ICWM 2027 submission. Deadline January 8, 2027 AoE. Nine content pages;
 % references, appendix and checklist do not count. Official style icwm.sty
-% (v1.0): the default option is the anonymous main-track submission with line
-% numbers; add [final] only after acceptance. Build: latexmk -pdf main.tex
+% (v1.0): the default option is the main-track submission with line numbers;
+% add [final] only after acceptance. ICWM review is SINGLE-BLIND: the call for
+% papers says "Authors should not anonymize" (icwm.cc/call-for-papers, checked 2026-12-16),
+% but icwm.sty v1.0 hides authors in submission mode, so we switch that off
+% below. Build: latexmk -pdf main.tex
 %
 % RULE: every result number is a macro from ../results/paper/*.tex, written by
 %   python -m wm_grokking.paper_results (and appendix_results)
@@ -10,6 +13,9 @@
 \documentclass{article}
 \PassOptionsToPackage{numbers,compress}{natbib}
 \usepackage{icwm}
+% Single-blind: show the authors while keeping the submission footer and line
+% numbers (icwm.sty tests \if@anonymous when \maketitle runs).
+\makeatletter\@anonymousfalse\makeatother
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{hyperref}
@@ -29,7 +35,7 @@
 
 \title{Held-Out Accuracy Hides What World Models Ignore:\\
 Habits and Blocked Moves over Training}
-% Hidden in the anonymous submission; shown with [final].
+% Shown in the submission (single-blind).
 \author{\todo{Author names and affiliations}}
 
 \begin{document}
@@ -378,7 +384,8 @@ checkpoints for planning and the shared swaps: 15 per decade (8 for the transfor
 Compute: every run used one laptop GPU (NVIDIA RTX 3050, 4\,GB); a CNN run takes about
 25 minutes including its planning evaluation, and a transformer run about 3 hours.
 Code, data generation and the scripts that produce every number and figure:
-\todo{anonymous repository link}.
+\url{https://github.com/ParamThakkar123/wm-grokking}
+\todo{make the repository public before submitting}.
 
 \input{checklist.tex}
 
