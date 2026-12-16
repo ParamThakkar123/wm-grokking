@@ -1,17 +1,25 @@
-% ICWM 2027 submission draft. Deadline January 8, 2027 AoE. Max 9 pages excluding
-% references and appendix, single-blind (author names included), OpenReview.
-% Replace this preamble with the official ICWM (NeurIPS-based) style when it is
-% published. Build: latexmk -pdf main.tex
+% ICWM 2027 submission. Deadline January 8, 2027 AoE. Nine content pages;
+% references, appendix and checklist do not count. Official style icwm.sty
+% (v1.0): the default option is the anonymous main-track submission with line
+% numbers; add [final] only after acceptance. Build: latexmk -pdf main.tex
 %
-% RULE: every result number is a macro from ../results/paper/numbers.tex or the
-% table ../results/paper/table.tex, both written by
-%   python -m wm_grokking.paper_results
-% from the runs of scripts/gate_seeds.sh. Do not type result numbers by hand.
-\documentclass[10pt]{article}
-\usepackage[margin=1in]{geometry}
-\usepackage{amsmath,amssymb,booktabs,graphicx,xcolor}
-\usepackage[numbers]{natbib}
+% RULE: every result number is a macro from ../results/paper/*.tex, written by
+%   python -m wm_grokking.paper_results (and appendix_results)
+% from the runs of scripts/gate_seeds.sh and gate_extra.sh. Do not type result
+% numbers by hand. Rebuild everything with scripts/paper_update.sh.
+\documentclass{article}
+\PassOptionsToPackage{numbers,compress}{natbib}
+\usepackage{icwm}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
 \usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts,amsmath,amssymb}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
 \newcommand{\prep}{p_{\mathrm{repeat}}}
 \graphicspath{{../results/paper/}}
@@ -21,8 +29,8 @@
 
 \title{Held-Out Accuracy Hides What World Models Ignore:\\
 Habits and Blocked Moves over Training}
-\author{\todo{Author names and affiliations (single-blind: names are included)}}
-\date{}
+% Hidden in the anonymous submission; shown with [final].
+\author{\todo{Author names and affiliations}}
 
 \begin{document}
 \maketitle
@@ -298,10 +306,10 @@ planning success varies by tens of points between neighbouring checkpoints. Path
 planner a heading; a planner that also replays real past frames may differ. We have not
 trained standard world models (IRIS, DreamerV3, LeWorldModel) on this data; the swap
 probe applies to them by decoding predicted frames, and that is the next step.
-\todo{Update after the transformer and standard-model runs, or keep as stated.}
 
+{\small
 \bibliographystyle{plainnat}
-\bibliography{refs}
+\bibliography{refs}}
 
 \appendix
 \section{Data without blocked moves}\label{app:nobump}
@@ -318,7 +326,7 @@ missing blocked moves account for most of the planning failure. This is why the
 main experiments use $p_{\mathrm{bump}}=0.5$.
 
 \begin{table}[h]\centering\small
-\input{../results/paper/appendix_nobump.tex}
+\resizebox{\linewidth}{!}{\input{../results/paper/appendix_nobump.tex}}
 \caption{Pilot runs on data without blocked moves, final checkpoint. Shared swaps
 as in the main results. Planning on the same 50 levels: as trained (still
 contexts), with blocked moves corrected by the true rule (``corrected''), and with
@@ -361,12 +369,17 @@ $\prep=0.97$, behaves like the CNNs in Table~\ref{tab:nobump}: held-out accuracy
 $\ge 95\%$ from step \TfHold{} and moving swaps from step \TfSwitch, it follows the habit
 on at most \TfPeakHabit\% of swaps, and it gets no blocked swap right.
 
-\section{Training and evaluation details}
+\section{Training and evaluation details}\label{app:details}
 Data: 2{,}500 training layouts with 4 episodes each, 256 held-out episodes on new
 layouts, 32 steps per episode, two boxes. Model: residual CNN, 4 layers, width 128,
 kernel 3, $K$ history frames stacked as one-hot channels, no past-action input, bf16
 training, gradient clipping at 1.0. Evaluations: 30 per decade from step 100;
-checkpoints for planning and the shared swaps: 15 per decade. Code and the scripts
-that produce every number and figure: \todo{repository link}.
+checkpoints for planning and the shared swaps: 15 per decade (8 for the transformer).
+Compute: every run used one laptop GPU (NVIDIA RTX 3050, 4\,GB); a CNN run takes about
+25 minutes including its planning evaluation, and a transformer run about 3 hours.
+Code, data generation and the scripts that produce every number and figure:
+\todo{anonymous repository link}.
+
+\input{checklist.tex}
 
 \end{document}

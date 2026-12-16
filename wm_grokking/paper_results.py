@@ -204,33 +204,46 @@ def write_numbers(groups: dict, stats_by_data: dict, out: Path) -> None:
 
 
 def write_tf(root: Path, out: Path) -> list[str]:
-    """Macros and a table for the transformer runs (``gate_tf_*``, seed 0) on the data with blocked moves."""
+    """Macros (mean, Min, Max over seeds) and a table for the transformer runs
+    (``gate_tf_*``, seeds 0-2) on the data with blocked moves."""
     lines = ["% Written by python -m wm_grokking.paper_results; do not edit."]
-    rows, found = [], []
+    rows, found, last = [], [], []
     for p, g in TF_GROUPS.items():
-        run = root / f"gate_tf_r{p:g}_b0.5_K4_n1000_wd0.1"
-        ok = all((run / f).exists() for f in ("done.json", "common_swap.jsonl", "analysis.jsonl"))
-        if ok:
+        rs = []
+        for suffix in ("", "_s1", "_s2"):
+            run = root / f"gate_tf_r{p:g}_b0.5_K4_n1000_wd0.1{suffix}"
+            if not all((run / f).exists() for f in ("done.json", "common_swap.jsonl", "analysis.jsonl")):
+                continue
             n_ck = len(list((run / "ckpt").glob("step_*.pt")))
-            ok = len(read_jsonl(run / "common_swap.jsonl")) == n_ck == len(read_jsonl(run / "analysis.jsonl"))
-        r = summarise(run) if ok else {}
-        if ok:
+            if not len(read_jsonl(run / "common_swap.jsonl")) == n_ck == len(read_jsonl(run / "analysis.jsonl")):
+                continue
+            r = summarise(run)
+            rs.append(r)
             found.append(run.name)
-            rows.append(" & ".join([rf"$p={p:g}$", steps_str(r["hold"]), steps_str(r["switch"]), pct(r["peak_habit"]),
-                                    pct(r["blind_heldout"]), pct(r["blockedEarly"]), pct(r["blockedLate"]),
-                                    pct(r["blockedLong"]), pct(r["planLate"]), pct(r["planLong"])]) + r"\\")
+            last.append(r["curves"]["steps"][-1])
+        lines.append(f"\\newcommand{{\\N{g}Seeds}}{{{len(rs)}}}")
         for suf, (k, fmt) in TF_FIELDS.items():
-            lines.append(f"\\newcommand{{\\{g}{suf}}}{{{fmt(r.get(k))}}}")
-    steps = max((summarise(root / n)["curves"]["steps"][-1] for n in found), default=None)
-    lines.append(f"\\newcommand{{\\TfNewSteps}}{{{steps_str(steps)}}}")
+            mean, lo, hi = stats([r[k] for r in rs])
+            lines += [f"\\newcommand{{\\{g}{suf}}}{{{fmt(mean)}}}",
+                      f"\\newcommand{{\\{g}{suf}Min}}{{{fmt(lo)}}}",
+                      f"\\newcommand{{\\{g}{suf}Max}}{{{fmt(hi)}}}"]
+        if rs:
+            def cell(k, fmt):
+                mean, lo, hi = stats([r[k] for r in rs])
+                return fmt(mean) if len(rs) == 1 or lo == hi else f"{fmt(mean)} \\tiny{{({fmt(lo)}--{fmt(hi)})}}"
+            rows.append(" & ".join([rf"$p={p:g}$", str(len(rs)), cell("hold", steps_str), cell("switch", steps_str),
+                                    cell("peak_habit", pct), cell("blind_heldout", pct), cell("blockedEarly", pct),
+                                    cell("blockedLate", pct), cell("blockedLong", pct), cell("planLate", pct),
+                                    cell("planLong", pct)]) + r"\\")
+    lines.append(f"\\newcommand{{\\TfNewSteps}}{{{steps_str(max(last) if last else None)}}}")
     (out / "tf_numbers.tex").write_text("\n".join(lines) + "\n")
-    head = (r"\begin{tabular}{l rr rr rrr rr}\toprule"
-            "\n & \\multicolumn{2}{c}{stays $\\ge 95\\%$ from step} & peak & blind & "
+    head = (r"\begin{tabular}{lc rr rr rrr rr}\toprule"
+            "\n & & \\multicolumn{2}{c}{stays $\\ge 95\\%$ from step} & peak & blind & "
             r"\multicolumn{3}{c}{blocked swaps (\%)} & \multicolumn{2}{c}{planning (\%)}\\"
-            "\n\\cmidrule(lr){2-3}\\cmidrule(lr){6-8}\\cmidrule(lr){9-10}\n"
-            r"Data & held-out & moving & habit (\%) & held-out (\%) & 1k--3k & 8k--20k & 20k--50k & 8k--20k & 20k--50k\\"
+            "\n\\cmidrule(lr){3-4}\\cmidrule(lr){7-9}\\cmidrule(lr){10-11}\n"
+            r"Data & seeds & held-out & moving & habit (\%) & held-out (\%) & 1k--3k & 8k--20k & 20k--50k & 8k--20k & 20k--50k\\"
             "\n\\midrule")
-    (out / "table_tf.tex").write_text(head + "\n" + ("\n".join(rows) or r"\multicolumn{10}{c}{runs not finished}\\")
+    (out / "table_tf.tex").write_text(head + "\n" + ("\n".join(rows) or r"\multicolumn{11}{c}{runs not finished}\\")
                                       + "\n\\bottomrule\n\\end{tabular}\n")
     return found
 
