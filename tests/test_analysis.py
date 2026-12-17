@@ -163,6 +163,25 @@ def test_analyze_and_summarize(push_run, tmp_path):
     assert (tmp_path / "fig1_curves.png").exists() and (tmp_path / "fig3_planning.png").exists()
 
 
+def test_analyze_tagged_planning_pass(push_run):
+    """A larger planning set in its own file, for a step window, leaving analysis.jsonl alone."""
+    _, out = push_run
+    before = (out / "analysis.jsonl").read_text() if (out / "analysis.jsonl").exists() else None
+    ckpt_steps = sorted(torch.load(p, weights_only=False)["step"] for p in (out / "ckpt").glob("step_*.pt"))
+    lo = ckpt_steps[-1]
+    args = [str(out), "--planning", "4", "--tag", "p4", "--plan-only", "--steps", f"{lo}:",
+            "--device", "cpu"]
+    analyze.main(args)
+    rows = [json.loads(x) for x in (out / "analysis_p4.jsonl").read_text().splitlines()]
+    assert [r["step"] for r in rows] == [s for s in ckpt_steps if s >= lo]
+    assert all("plan_success" in r and not any(k.startswith(("replay", "erank")) for k in r) for r in rows)
+    analyze.main(args)
+    assert len((out / "analysis_p4.jsonl").read_text().splitlines()) == len(rows)  # nothing redone
+    after = (out / "analysis.jsonl").read_text() if (out / "analysis.jsonl").exists() else None
+    assert after == before
+    assert analyze.step_window("1000:3000") == (1000, 3000) and analyze.step_window(":") == (0, None)
+
+
 def test_first_stable():
     assert summarize.first_stable([1, 2, 3, 4], [False, True, False, True]) == 4
     assert summarize.first_stable([1, 2, 3], [True, True, True]) == 1
