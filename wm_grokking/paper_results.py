@@ -102,6 +102,15 @@ def summarise(run: Path) -> dict:
     return out
 
 
+def n_checkpoints(run: Path) -> int:
+    """Checkpoints of a run, or of a copy made by sync_results (which keeps
+    ckpt_steps.json instead of the checkpoint files)."""
+    if (run / "ckpt").is_dir():
+        return len(list((run / "ckpt").glob("step_*.pt")))
+    listed = run / "ckpt_steps.json"
+    return len(json.loads(listed.read_text())) if listed.exists() else 0
+
+
 def find_runs(root: Path) -> tuple[list[dict], list[str]]:
     good, skipped = [], []
     for run in sorted(root.glob("gate_cnn_r*")):
@@ -113,7 +122,7 @@ def find_runs(root: Path) -> tuple[list[dict], list[str]]:
         if key not in GROUPS or not all((run / f).exists() for f in need):
             skipped.append(run.name)
             continue
-        n_ck = len(list((run / "ckpt").glob("step_*.pt")))
+        n_ck = n_checkpoints(run)
         if len(read_jsonl(run / "common_swap.jsonl")) != n_ck or len(read_jsonl(run / "analysis.jsonl")) != n_ck:
             skipped.append(run.name)
             continue
@@ -214,7 +223,7 @@ def write_tf(root: Path, out: Path) -> list[str]:
             run = root / f"gate_tf_r{p:g}_b0.5_K4_n1000_wd0.1{suffix}"
             if not all((run / f).exists() for f in ("done.json", "common_swap.jsonl", "analysis.jsonl")):
                 continue
-            n_ck = len(list((run / "ckpt").glob("step_*.pt")))
+            n_ck = n_checkpoints(run)
             if not len(read_jsonl(run / "common_swap.jsonl")) == n_ck == len(read_jsonl(run / "analysis.jsonl")):
                 continue
             r = summarise(run)
