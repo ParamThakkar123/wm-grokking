@@ -1,0 +1,48 @@
+# Author A research log
+
+Newest entries at the bottom. Times are IST. Each entry: what ran, the result, and any decision with its reason.
+
+## 16 Dec 2026
+
+- **Audit** (before pulling): the repo had one commit; `wm_grokking/data/` was missing because `.gitignore`'s `data/` matched it. Fixed `.gitignore`, wrote the first crunch plan (`501ee46`, pushed to main before the PR-only rule).
+- **Decisions taken with Jay:** data package rebuild (superseded, see below); fit metric on habitual steps (superseded: the paper uses "blind held-out" instead, which avoids the same problem); compute = laptop CPU + cloud Claude Code sessions; standard WMs = Dreamer V2 only (Param).
+- **Pulled main `c3b8447` (PR #1, Param):** the original data package, habit runs, path-history planning, a full paper draft. **Deadline is 8 Jan 2027 AoE** (icwm.cc, checked today), not 22 Dec. Dropped my data-package rebuild (kept outside the repo); Param's original is canonical and matches his runs.
+- **Compliance issue found:** ICWM is single-blind and says "Authors should not anonymize", but `icwm.sty` is in its anonymous default and the code link is a TODO. Raised in PR #2 for Param (paper owner).
+- **Tests on CPU (Windows, Python 3.13, torch 2.16 CPU):** full suite on main, 125 passed, 7 skipped (torchwm-only), 7.5 min.
+- **Data regenerated** with `gen_habit_data.sh` settings: `data/habit/push_r0.5_b0.5` (460 s). Repeat/blocked shares match the paper's macros (44% / 11% at 0.5; 78% / 11% at 0.997), so the data is consistent with Param's runs.
+- **Plan rewritten** for 8 Jan → PR #2.
+- **E1 collector (`--bump-mode turn`)** → PR #3. Repeat mode byte-identical (fingerprint test). Blocked share for turn bumps at p_bump 0.5 is only 5–8%. **Decision:** p_bump 1.0 at p_repeat 0.5 and 0.75 at 0.997 to match the paper's ~11%; otherwise more blocked data alone could explain faster learning. Caveat: turn bumps break the habit, so repeats drop (78% → ~67% at 0.997).
+- **CPU benchmark** (i5-12500H, 4P+8E cores; data generators running at the same time, so somewhat pessimistic): gate CNN (w128 L4 K4, batch 256) trains at 3.8 / 2.1 / 1.7 s per step with 2 / 4 / 8 threads; inference ~3 ms per state. A 20k-step run is ~10 h on CPU against ~25 min on the 3050, and planning (50 levels × ~35 checkpoints, twice) costs far more. **Decision:** the CPU only runs E1 seed 0 to 8k steps (the 1k–3k and 3k–8k windows answer E1), with planning deferred; the full E1–E3 matrix (28 runs, ~12 GPU-hours) goes to Param via `runq --device cuda` (PR #5). Cloud sessions not used for training tonight: they're also CPU, and multi-hour jobs in an ephemeral container are risky.
+- **Turn data generated and checked** (training split): r0.5 turn p_bump 1.0 → blocked 10.1% (paper data 10.9%), repeats 33.6% (44.5%); r0.997 turn p_bump 0.75 → blocked 10.7% (10.5%), repeats 67.3% (78.3%). Blocked moves that repeat the previous move: 0% (turn) vs 100% (paper data). Clean manipulation; the repeat-share drop is the caveat.
+- **`runq`** (PR #4): CPU/GPU job queue; `--device`, train-only jobs. **E1 launched 23:08** as a detached process (PID 37796), 2 jobs × 6 threads, from the `jay/e1-runs` worktree: `gate_cnn_r0.5_b1.0turn_K4_n1000_wd0.1_8k` and `gate_cnn_r0.997_b0.75turn_K4_n1000_wd0.1_8k`. Expected done in about 5 h. **Decision:** the CPU repeat-bump control is deferred; it's only needed if the turn effect is small enough that CPU fp32 vs GPU bf16 could explain it.
+- **E1 prediction (written before results):** if the paper's explanation holds, blocked swaps on the shared sets over steps 1k–3k rise from 59% (r0.997, repeat) / 84% (r0.5, repeat) toward the K=1 level (97–98%), and the r0.997 < r0.5 ordering disappears. If they stay at ~59%/84%, the explanation is wrong and §4.2 should say so.
+- **Single-blind fix** → PR #6 (D6). Adds `\@anonymousfalse` after `\usepackage{icwm}`, which shows authors and keeps line numbers. The code link now points at the repo. Author names are still a `\todo`. Two open items for Jay and Param: the repo is **PRIVATE** and must be public before submitting, and the PDF build is unverified because there's no LaTeX on this laptop.
+- **E1 swap sets are comparable to the paper's.** `common_swap` drops test layouts seen in the training data of the runs it is given. All four datasets share the same 2498 training wall layouts, and all 256 `test_new` episodes of both shared sets are kept with either training data. So scoring the E1 runs alone gives the same swap episodes as the paper.
+- **`axis_results`** (PR #5): summarises the E1–E3 runs that `paper_results` skips. It reports switch, peak habit, blind held-out accuracy, and blocked swaps and planning in the paper's windows, all as mean [min, max] over seeds. Train-only runs get a row with the planning columns empty.
+- **Run outputs in git** → PR #7 (`sync_results`, plan Task 3). `paper_results --runs results/runs` now works from the copied json/jsonl files. A test checks that the summaries are identical to those from the full run folder.
+- **200-level planning pass** → PR #8 (`analyze --tag p200 --plan-only --steps lo:hi`, plan Task 4). The 50-level set is exactly the first 50 of the 200 levels (checked). Reason: at 50 levels the SE is ±5–7 points, which is larger than the 82% vs 84% gap between settings.
+- **E1 timing:** training runs at ~2.5 s/step with two jobs × 6 threads, and each eval costs ~3.5 min on CPU. Most of that goes on the ~57 evals at 30 per decade. Expected finish is **~08:00 17 Dec**, not 04:00. **Decision:** keep the paper's eval density, because the switch step (543 vs 772 in the paper) needs it. A detached `scripts/e1_score.ps1` (PID 25752) waits for the queue, then runs `common_swap` with the shared sets and `axis_results`. Output goes to `logs/e1_score.out` and `results/axes/axes.md` in the e1 worktree.
+
+## 17 Dec 2026
+
+- **01:25 E1 interim** (step 894; CPU, fp32, seed 0; turn-bump data). These numbers come from the runs' own evals on their own data, so they are not the shared swap sets.
+  - **r0.997, turn bumps:** the habit phase is there.
+    - Habit rate peaks at 93% around steps 450–490.
+    - Held-out accuracy reaches 81% while moving swaps are still at 0, at step 527.
+    - Moving swaps hold ≥95% from step ~769.
+    - The paper's r0.997 repeat-bump numbers are switch 772, peak habit 78%, blind held-out 74%.
+  - **r0.5, turn bumps:** no habit phase (peak 23% for one eval, at step 390), and moving swaps hold ≥95% from step ~527. The paper's p=0.5 numbers are 543 and 12%.
+  - **Reading:** the switch step and the habit phase don't depend on whether bumps repeat, and the CPU/fp32 runs land on the GPU numbers. This partly answers the CPU-vs-GPU check under Review Focus, but it is one seed only.
+  - The blocked-swap question, which is what E1 is for, needs `common_swap`. That happens after training finishes (~08:00).
+- **03:30 E1 answer (preliminary).** I ran `common_swap` on the shared sets for checkpoints at steps 1122–2778. That is every checkpoint in the 1k–3k window, scored on scratch copies so training wasn't touched. Each figure is the mean over the two sets: seed 0, CPU.
+
+  | Data, K=4 | Blocked swaps 1k–3k | Paper, repeat bumps | Paper, K=1 |
+  |---|---|---|---|
+  | p=0.5, turn bumps | **86%** (range 70–97% across checkpoints) | 84% | 97% |
+  | p=0.997, turn bumps | **92%** (85–97%) | 59% | 98% |
+
+  - **Reading:**
+    - The strong-habit deficit is nearly gone (59% → 92%), and the ordering by habit strength disappears; strong is now at or above weak. So the repeat-only bumps explain *why strong habits delay blocked moves*.
+    - The weak-habit level barely moves (84% → 86%), and both stay below K=1 (97–98%). A smaller delay from past frames remains that the repeat-bump story does not explain.
+    - This is the "partly holds" case: §4.2 should present the habit-strength ordering as explained and the residual K=4 vs K=1 gap as open. That means variant A for the ordering and variant B's wording for the residual (`docs/notes/e1-text-draft.md`).
+  - **Caveats:** one seed, CPU fp32, and a noisy curve (p=0.5 dips to 70% at step 1765). The GPU seeds 0–2 in PR #5's queue are what the paper should use. The 3k–8k window and the full table come after training ends (~08:00, `scripts/e1_score.ps1`).
