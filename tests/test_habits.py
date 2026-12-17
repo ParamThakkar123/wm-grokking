@@ -80,6 +80,43 @@ def test_bump_policy():
     assert chances > 200 and 0.42 < taken / chances < 0.58
 
 
+def test_repeat_bumps_unchanged():
+    """bump_mode="repeat" (the default) reproduces the data the paper used, byte for byte."""
+    import hashlib
+
+    for spec in (G.PushSpec(policy="habit", p_repeat=0.97, p_bump=0.5),
+                 G.PushSpec(policy="habit", p_repeat=0.97, p_bump=0.5, bump_mode="repeat")):
+        r, _ = spec.rollout(spec.sample_layouts(np.random.default_rng(0), 50), np.random.default_rng(1))
+        digest = hashlib.sha1(r.states.tobytes() + r.actions.astype(np.int64).tobytes()).hexdigest()
+        assert digest == "9d6e0fb4290b524cd6b1eea9dd80e8e90c2f1c15"
+
+
+def test_turn_bump_policy():
+    """bump_mode="turn": blocked moves happen, and never repeat the previous move."""
+    spec = G.PushSpec(policy="habit", p_repeat=0.997, p_bump=1.0, bump_mode="turn")
+    r, ok = spec.rollout(spec.sample_layouts(np.random.default_rng(0), 200), np.random.default_rng(1))
+    assert ok.all()
+    blocked = (r.states[:, 1:] == r.states[:, :-1]).all(axis=(2, 3))
+    assert blocked.mean() > 0.01
+    assert not blocked[:, 0].any()
+    assert not (r.actions[:, 1:] == r.actions[:, :-1])[blocked[:, 1:]].any()  # the habit is broken
+    assert not (blocked[:, 1:] & blocked[:, :-1]).any()
+    enc = np.stack([spec.encode(P.local_config(r.states[:, t], r.actions[:, t])) for t in range(spec.steps)], 1)
+    assert not np.isin(enc, spec.holdout_enc).any()
+
+
+def test_bump_mode_validated_and_round_trips(tmp_path):
+    with pytest.raises(ValueError):
+        G.PushSpec(policy="habit", bump_mode="sideways")
+    spec = G.PushSpec(policy="habit", p_repeat=0.97, p_bump=0.5, bump_mode="turn", probe_per_config=3)
+    G.write_splits(spec, G.build_splits(spec, SMALL, seed=0), tmp_path / "turn")
+    back = G.spec_from_manifest(read_manifest(tmp_path / "turn"))
+    assert back.bump_mode == "turn" and back.p_bump == 0.5
+    old = read_manifest(tmp_path / "turn")
+    del old["spec"]["bump_mode"]  # manifests written before the option existed
+    assert G.spec_from_manifest(old).bump_mode == "repeat"
+
+
 def test_policy_round_trips_through_manifest(habit_dir):
     spec = G.spec_from_manifest(read_manifest(habit_dir))
     assert spec.policy == "habit" and spec.p_repeat == 0.97
