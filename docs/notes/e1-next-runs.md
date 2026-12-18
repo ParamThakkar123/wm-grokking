@@ -27,12 +27,12 @@ The LR schedule is warmup then constant (`train.py`), so stopping at 8k instead 
 ### Jay (CPU: laptop, and cloud sessions for short jobs)
 
 1. **When the laptop is back on:** `python -m wm_grokking.sync_results` for the two `*_8k` runs and push `results/runs/gate_cnn_*turn*_8k` plus the `e1_score` output on a branch. `axis_results` keeps short CPU runs out of the paper macros, so this only makes the CPU table checkable.
-2. **CPU control (Review Focus, deferred on 16 Dec):** gate setting r0.997 b0.5 repeat bumps, K=4, seed 0, fp32 on CPU, to 3k steps, then `common_swap` on the 1k–3k checkpoints. **Done 18 Dec:** 41% over 1k–3k, at the bottom of the GPU range (42–71%), so the 59% → 92% jump is the data, not CPU vs GPU. Outputs in `results/runs/gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_3k`.
+2. **CPU control (Review Focus, deferred on 16 Dec):** gate setting r0.997 b0.5 repeat bumps, K=4, seed 0, fp32 on CPU, to 3k steps, then `common_swap` on the 1k–3k checkpoints. **Done 18 Dec:** 41% over 1k–3k, just under the lowest GPU seed (42%; GPU range 42–71%, mean 59%). CPU fp32 does not raise blocked swaps, so the 59% → 92% jump is the data, not CPU vs GPU. One seed, 8 checkpoints in the window. Outputs in `results/runs/gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_3k`.
 3. Turn K=1 on CPU only if Param's queue slips past 20 Dec, because Variant A/C needs a K=1 reference on turn data. The repeat-data K=1 numbers (97–98%) stand in until then.
 4. E5 (dense evaluations 300–1500, seed 0) stays "if time"; it is cheap on CPU only up to ~1.5k steps.
 
 ### Go/no-go on 20 Dec
 
-- If the GPU turn seeds put p=0.997 above 71% and inside the p=0.5 range: write §4.2 with Variant C (`e1-text-draft.md`).
+- If the GPU turn seeds put p=0.997 above 71% and inside the p=0.5 range, with both still below K=1: write §4.2 with Variant C (`e1-text-draft.md`).
 - If they also reach the K=1 level (min above the turn p=0.5 max and near 97%): Variant A.
-- If p=0.997 stays inside 42–71%: Variant B, and the CPU result goes in the log as a platform effect to explain.
+- If the GPU turn seeds keep p=0.997 inside 42–71%: Variant B, and the CPU turn result (92%) goes in the log as a seed or platform effect to explain (the CPU control makes a platform effect unlikely).
