@@ -11,7 +11,7 @@ Written from a cloud session on `main` at `a811667` (PRs 2–9 merged), while th
 | GPU E1 seeds 0–2 (`jobs/gpu_e1_e3.jsonl` rows 1–8) | **Not on `main`.** No `*turn*` run under `results/runs`; no reply on PR #5 to the request for the GPU queue. |
 | Repeat-bump reference (GPU, 3 seeds, from `results/runs` via `axis_results`) | p=0.5 K=4: 84% [79, 88]; p=0.997 K=4: 59% [42, 71]; K=1: 97% [96, 98] and 98% [97, 98]. |
 
-The preliminary p=0.997 turn number (92%) is above the whole repeat-bump seed range (max 71%), and the p=0.5 number (86%) is inside its range. So the reading in the log holds against the seed spread, not just the mean: the habit-strength ordering goes away, and a gap to K=1 remains at both strengths. It is still one CPU seed in fp32 against GPU bf16 runs.
+The preliminary p=0.997 turn number (92%) is above the whole repeat-bump seed range (max 71%), and the p=0.5 number (86%) is inside its range. So the reading in the log holds against the seed spread, not just the mean: the habit-strength ordering goes away, and a gap to K=1 remains at both strengths. It is still one CPU seed. A CPU repeat-bump control at p=0.997 (41%, see below) shows that fp32 on CPU does not inflate blocked swaps.
 
 The LR schedule is warmup then constant (`train.py`), so stopping at 8k instead of 20k does not change the 1k–3k window.
 
@@ -27,7 +27,7 @@ The LR schedule is warmup then constant (`train.py`), so stopping at 8k instead 
 ### Jay (CPU: laptop, and cloud sessions for short jobs)
 
 1. **When the laptop is back on:** `python -m wm_grokking.sync_results` for the two `*_8k` runs and push `results/runs/gate_cnn_*turn*_8k` plus the `e1_score` output on a branch. `axis_results` keeps short CPU runs out of the paper macros, so this only makes the CPU table checkable.
-2. **CPU control (Review Focus, deferred on 16 Dec):** gate setting r0.997 b0.5 repeat bumps, K=4, seed 0, fp32 on CPU, to 3k steps, then `common_swap` on the 1k–3k checkpoints. If it lands inside the GPU range (42–71%), the 59% → 92% jump is the data, not CPU vs GPU. Started in a cloud session on 18 Dec (see the research log).
+2. **CPU control (Review Focus, deferred on 16 Dec):** gate setting r0.997 b0.5 repeat bumps, K=4, seed 0, fp32 on CPU, to 3k steps, then `common_swap` on the 1k–3k checkpoints. **Done 18 Dec:** 41% over 1k–3k, at the bottom of the GPU range (42–71%), so the 59% → 92% jump is the data, not CPU vs GPU. Outputs in `results/runs/gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_3k`.
 3. Turn K=1 on CPU only if Param's queue slips past 20 Dec, because Variant A/C needs a K=1 reference on turn data. The repeat-data K=1 numbers (97–98%) stand in until then.
 4. E5 (dense evaluations 300–1500, seed 0) stays "if time"; it is cheap on CPU only up to ~1.5k steps.
 
