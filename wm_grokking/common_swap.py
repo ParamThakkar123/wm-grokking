@@ -67,8 +67,12 @@ def main(argv: list[str] | None = None) -> None:
         h = M.Hist(c.get("history", 1), info.n_actions)
         rows = []
         for ckpt in sorted((run / "ckpt").glob("step_*.pt")):
-            model, step = load_model(ckpt, info, device)
-            pred = M.model_predictor(model, device)
+            if c.get("model") == "dreamer3":  # DreamerV3 world model (dreamer_wm.py)
+                from wm_grokking.dreamer_wm import load_predictor
+                pred, step = load_predictor(ckpt, info, device)
+            else:
+                model, step = load_model(ckpt, info, device)
+                pred = M.model_predictor(model, device)
             row: dict = {"step": step}
             for d, sp in tests.items():
                 if (d, h.k) not in swaps:
