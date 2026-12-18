@@ -32,6 +32,7 @@
 \input{../results/paper/numbers.tex}
 \input{../results/paper/appendix.tex}
 \input{../results/paper/tf_numbers.tex}
+\input{../results/axes/axes.tex} % E1-E3 (python -m wm_grokking.axis_results)
 
 \title{Held-Out Accuracy Hides What World Models Ignore:\\
 Habits and Blocked Moves over Training}
@@ -240,7 +241,24 @@ when moving swaps are already near perfect, models trained on weak habits get
 \StrongBlockedEarlyMin--\StrongBlockedEarlyMax\%); at $\prep=0.9$ the figure is
 \MediumBlockedEarly\% (\MediumBlockedEarlyMin--\MediumBlockedEarlyMax\%). By steps
 8k--20k they reach \WeakBlockedLate\%, \MediumBlockedLate\% and \StrongBlockedLate\%. All models are scored on the same swaps,
-so the difference is not due to the test states. A plausible reason, which we have
+so the difference is not due to the test states. % E1 (turn bumps). Until the GPU turn-bump runs are in results/runs, the untested
+% reading below is kept. Variant C (docs/notes/e1-text-draft.md) is what the CPU
+% seed points to; check it against the GPU seeds before freezing (go/no-go 20 Dec).
+\ifnum\NTurnStrongSeeds>0
+In this data, blocked moves occur only as bumps that repeat the previous move, and
+stronger habits make the repeated case more typical. We test this with data in which
+a bump instead turns to another direction that is also blocked. The share of blocked
+moves is matched (\TurnWeakBlockedShare\% and \TurnStrongBlockedShare\%), and no
+blocked move repeats the previous one. With turning bumps the ordering by habit
+strength disappears: models with $K=4$ frames get \TurnStrongBlockedEarly\%
+($\prep=0.997$, range \TurnStrongBlockedEarlyMin--\TurnStrongBlockedEarlyMax\%) and
+\TurnWeakBlockedEarly\% ($\prep=0.5$, \TurnWeakBlockedEarlyMin--\TurnWeakBlockedEarlyMax\%)
+of blocked swaps right over steps 1k--3k. So the extra delay under strong habits comes
+from how blocked moves enter the data. Both settings stay below the one-frame controls
+(\WeakKOneBlockedEarly\% and \StrongKOneBlockedEarly\%), which cannot see the previous
+move, so a smaller delay from past frames remains, and we leave its mechanism open.
+\else
+A plausible reason, which we have
 not tested, is that in the data blocked moves occur only as bumps that repeat the
 previous move, so a model can learn ``a repeated move into an obstacle does nothing''
 before it learns the same for a new move, and stronger habits make the repeated case
@@ -249,6 +267,7 @@ move, and over steps 1k--3k they get \WeakKOneBlockedEarly\% ($\prep=0.5$, range
 \WeakKOneBlockedEarlyMin--\WeakKOneBlockedEarlyMax\%) and \StrongKOneBlockedEarly\%
 ($\prep=0.997$, \StrongKOneBlockedEarlyMin--\StrongKOneBlockedEarlyMax\%) of blocked
 swaps right.
+\fi
 
 \begin{figure}[t]\centering
 \includegraphics[width=.55\linewidth]{fig_blocked}
