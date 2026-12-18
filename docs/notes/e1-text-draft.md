@@ -20,3 +20,4 @@ Condition for **A**: `\TurnStrongBlockedEarly` is near the K=1 level, and the se
 
 - The early CPU result (seed 0, 8k steps, fp32) goes in the research log only and never in the paper. The paper uses GPU seeds 0–2 at 20k steps, as for every other number.
 - The swap sets are identical to the paper's. All four datasets share the same training wall layouts, so `common_swap` keeps all 256 `test_new` episodes per set.
+- K=1 reference: A and C (and B) cite the repeat-data K=1 macros. Once the GPU turn K=1 runs exist, compare with `\TurnWeakKOneBlockedEarly` and `\TurnStrongKOneBlockedEarly` instead, or beside them. On CPU (seed 0, 18 Dec) turn K=1 is 91% and 95%, lower than repeat K=1 (97%, 98%), and the turn K=4 runs are only 5 and 3 points below it, so C's "a smaller delay remains" needs the GPU ranges to hold.

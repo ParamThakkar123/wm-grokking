@@ -1,6 +1,6 @@
 {
  "data": "data/habit/push_r0.997_b0.5",
- "out": "/home/claude/wm-grokking/runs/gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_cpu3k",
+ "out": "runs/gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_cpu3k",
  "model": "cnn",
  "layers": 4,
  "width": 128,
