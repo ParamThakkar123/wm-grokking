@@ -46,3 +46,10 @@ Newest entries at the bottom. Times are IST. Each entry: what ran, the result, a
     - The weak-habit level barely moves (84% → 86%), and both stay below K=1 (97–98%). A smaller delay from past frames remains that the repeat-bump story does not explain.
     - This is the "partly holds" case: §4.2 should present the habit-strength ordering as explained and the residual K=4 vs K=1 gap as open. That means variant A for the ordering and variant B's wording for the residual (`docs/notes/e1-text-draft.md`).
   - **Caveats:** one seed, CPU fp32, and a noisy curve (p=0.5 dips to 70% at step 1765). The GPU seeds 0–2 in PR #5's queue are what the paper should use. The 3k–8k window and the full table come after training ends (~08:00, `scripts/e1_score.ps1`).
+
+## 18 Dec 2026
+
+- **Cloud session on `main` `a811667`** (laptop offline). The full 8k E1 table and the `e1_score` output are only in the laptop's `jay/e1-runs` worktree; they were never pushed. No GPU E1 runs (`*turn*`) are in `results/runs`, and PR #5 has no reply to the request for the GPU queue.
+- **Repeat-bump reference with seed ranges** (`axis_results` on `results/runs`, GPU, 3 seeds): blocked swaps 1k–3k at K=4 are 84% [79, 88] at p=0.5 and 59% [42, 71] at p=0.997; K=1 is 97% and 98%. The CPU turn result for p=0.997 (92%) is above the whole range; p=0.5 (86%) is inside it. The LR schedule is warmup then constant, so the 8k CPU runs and the 20k GPU runs share the same 1k–3k schedule.
+- **Next runs** written up in `docs/notes/e1-next-runs.md`; §4.2 draft gets a Variant C for the "partly holds" case.
+- **CPU control started** (Review Focus, deferred on 16 Dec): `runs/gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_cpu3k`, repeat-bump data regenerated with the gate settings, K=4, seed 0, fp32, 3k steps, 4 evals/decade (fewer than the gate's 30, to fit a cloud session) and 15 ckpts/decade. Training runs at ~2.5 s/step on 4 cores. `common_swap` on the 1k–3k checkpoints follows. **Decision rule:** inside 42–71% means the 59% → 92% jump comes from the data, not from CPU fp32 vs GPU bf16.

@@ -2,7 +2,7 @@
 
 This replaces "A plausible reason, which we have not tested, …" in `paper/main.tex` §4.2 (lines ~243–251 on main). Pick the variant the GPU seeds support. Every number is a macro from `results/axes/axes.tex` (`python -m wm_grokking.axis_results`), which the paper would `\input` beside `numbers.tex`.
 
-Condition for **A**: `\TurnStrongBlockedEarly` is near the K=1 level, and the seed range doesn't overlap `\StrongBlockedEarly`'s. Otherwise use **B**. For mixed results (weak habit closes the gap but strong doesn't), use B's frame with the numbers stated.
+Condition for **A**: `\TurnStrongBlockedEarly` is near the K=1 level, and the seed range doesn't overlap `\StrongBlockedEarly`'s. Condition for **C** (what the CPU seed shows so far): `\TurnStrongBlockedEarly`'s range sits above `\StrongBlockedEarlyMax` and overlaps `\TurnWeakBlockedEarly`'s, but both stay below the K=1 controls. Otherwise use **B**. For mixed results (weak habit closes the gap but strong doesn't), use B's frame with the numbers stated.
 
 ## Variant A: the explanation holds
 
@@ -11,6 +11,10 @@ Condition for **A**: `\TurnStrongBlockedEarly` is near the K=1 level, and the se
 ## Variant B: the explanation fails (or only partly holds)
 
 > One explanation is that in this data blocked moves occur only as bumps that repeat the previous move. A model could then learn "a repeated move into an obstacle does nothing" before it learns the same for a new move. We tested this with data in which a bump instead turns to another blocked direction, with the share of blocked moves matched (\TurnWeakBlockedShare\% and \TurnStrongBlockedShare\%). Models trained on it still get only \TurnWeakBlockedEarly\% ($\prep=0.5$) and \TurnStrongBlockedEarly\% ($\prep=0.997$) of blocked swaps right over steps 1k--3k (ranges …), far below the one-frame controls. So the repeated bump is not the reason. Past frames delay blocked moves whatever form the bumps take, and we leave the mechanism open.
+
+## Variant C: the explanation accounts for the habit ordering, not the whole delay
+
+> In this data, blocked moves occur only as bumps that repeat the previous move, and stronger habits make the repeated case more typical. We test this with data in which a bump instead turns to another direction that is also blocked. The share of blocked moves is matched (\TurnWeakBlockedShare\% and \TurnStrongBlockedShare\%), and no blocked move repeats the previous one. With turning bumps the ordering by habit strength disappears: models with $K=4$ frames get \TurnStrongBlockedEarly\% ($\prep=0.997$, range \TurnStrongBlockedEarlyMin--\TurnStrongBlockedEarlyMax\%) and \TurnWeakBlockedEarly\% ($\prep=0.5$, \TurnWeakBlockedEarlyMin--\TurnWeakBlockedEarlyMax\%) of blocked swaps right over steps 1k--3k, against \StrongBlockedEarly\% and \WeakBlockedEarly\% with repeating bumps. So the extra delay under strong habits comes from how blocked moves enter the data. Both settings stay below the one-frame controls (\WeakKOneBlockedEarly\% and \StrongKOneBlockedEarly\%), so a smaller delay from past frames remains, and we leave its mechanism open.
 
 ## Notes
 
