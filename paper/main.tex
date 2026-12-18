@@ -33,6 +33,7 @@
 \input{../results/paper/appendix.tex}
 \input{../results/paper/tf_numbers.tex}
 \input{../results/axes/axes.tex} % E1-E3 (python -m wm_grokking.axis_results)
+\newif\ifEone \Eonefalse % E1 paragraph in Sec. 4.2; see the comment there
 
 \title{Held-Out Accuracy Hides What World Models Ignore:\\
 Habits and Blocked Moves over Training}
@@ -241,10 +242,14 @@ when moving swaps are already near perfect, models trained on weak habits get
 \StrongBlockedEarlyMin--\StrongBlockedEarlyMax\%); at $\prep=0.9$ the figure is
 \MediumBlockedEarly\% (\MediumBlockedEarlyMin--\MediumBlockedEarlyMax\%). By steps
 8k--20k they reach \WeakBlockedLate\%, \MediumBlockedLate\% and \StrongBlockedLate\%. All models are scored on the same swaps,
-so the difference is not due to the test states. % E1 (turn bumps). Until the GPU turn-bump runs are in results/runs, the untested
-% reading below is kept. Variant C (docs/notes/e1-text-draft.md) is what the CPU
-% seed points to; check it against the GPU seeds before freezing (go/no-go 20 Dec).
-\ifnum\NTurnStrongSeeds>0
+so the difference is not due to the test states.
+% E1 (turn bumps). Off until a person has checked the GPU turn-bump seeds (go/no-go
+% 20 Dec): the paragraph states which way the result went, so it must not switch on
+% by itself. Variant C (docs/notes/e1-text-draft.md) is what the CPU seed points to;
+% if the GPU seeds disagree, replace it with Variant A or B, then set \Eonetrue in the
+% preamble. With the turn-data K=1 runs in, cite \TurnWeakKOneBlockedEarly and
+% \TurnStrongKOneBlockedEarly beside the repeat-data K=1 numbers.
+\ifEone
 In this data, blocked moves occur only as bumps that repeat the previous move, and
 stronger habits make the repeated case more typical. We test this with data in which
 a bump instead turns to another direction that is also blocked. The share of blocked
