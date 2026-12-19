@@ -33,6 +33,11 @@
 \input{../results/paper/appendix.tex}
 \input{../results/paper/tf_numbers.tex}
 \input{../results/axes/axes.tex} % E1-E3 (python -m wm_grokking.axis_results)
+% E2/E3 tables: \axm{WdZeroWeak}{Switch} is \WdZeroWeakSwitch; \axr adds the seed range.
+\newcommand{\axm}[2]{\csname #1#2\endcsname}
+\newcommand{\axr}[2]{\axm{#1}{#2}\,{\scriptsize[\axm{#1}{#2Min}, \axm{#1}{#2Max}]}}
+\newcommand{\axrow}[4]{#1 & #2 & \axm{#3}{Hold} & \axm{#4}{Hold} & \axm{#3}{Switch} & \axm{#4}{Switch}
+  & \axm{#3}{BlockedEarly} & \axm{#4}{BlockedEarly} & \axm{#3}{PlanLate} & \axm{#4}{PlanLate}\\}
 \newif\ifEone \Eonefalse % E1 paragraph in Sec. 4.2; see the comment there
 
 \title{Held-Out Accuracy Hides What World Models Ignore:\\
@@ -316,6 +321,49 @@ pushes, which are learned late in every setting, are the more likely cause
 over seeds; bands: range.}\label{fig:planning}
 \end{figure}
 
+\subsection{Weight decay and data size}\label{sec:axes}
+We repeat the weak- and strong-habit settings ($\prep=0.5$ and 0.997, $K=4$) with
+weight decay 0 and 1.0 instead of 0.1 (\NWdZeroWeakSeeds{} seeds each), and with 300
+or 4{,}000 training episodes instead of 1{,}000 (\NNSmallWeakSeeds{} seeds each);
+Table~\ref{tab:axes} gives the means and Appendix~\ref{app:axes} the seed ranges.
+Neither axis changes the habit phase: with strong habits moving swaps are right
+$\ge 95\%$ of the time from step \WdZeroStrongSwitch, \StrongSwitch{} and
+\WdOneStrongSwitch{} for weight decay 0, 0.1 and 1.0, and from step
+\NSmallStrongSwitch, \StrongSwitch{} and \NLargeStrongSwitch{} for 300, 1{,}000 and
+4{,}000 episodes, against \NSmallWeakSwitch--\WdZeroWeakSwitch{} with weak habits.
+Nor does either axis remove the blocked-move delay: over steps 1k--3k, strong-habit
+models get fewer blocked swaps right than weak-habit ones in every setting, by the
+largest margin with the most data (\NLargeStrongBlockedEarly\% against
+\NLargeWeakBlockedEarly\%). Planning does move. With 300 episodes, planning over
+steps 8k--20k reaches only \NSmallWeakPlanLate\% and \NSmallStrongPlanLate\%; with
+4{,}000 it reaches \NLargeWeakPlanLate\% and \NLargeStrongPlanLate\% (1{,}000:
+\WeakPlanLate\% and \StrongPlanLate\%). Weight decay 1.0 lowers planning to
+\WdOneWeakPlanLate\% with weak habits, and blocked swaps over 8k--20k to
+\WdOneWeakBlockedLate\% and \WdOneStrongBlockedLate\% (0.1: \WeakBlockedLate\% and \StrongBlockedLate\%). Held-out accuracy
+is $\ge 95\%$ from a similar step in all of these settings
+(Table~\ref{tab:axes}), so it does not tell these models apart either.
+
+\begin{table}[t]\centering\small
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{llcccccccc}\toprule
+& & \multicolumn{2}{c}{Held-out $\ge 95\%$ from} & \multicolumn{2}{c}{Moving swaps $\ge 95\%$ from}
+& \multicolumn{2}{c}{Blocked, 1k--3k (\%)} & \multicolumn{2}{c}{Planning, 8k--20k (\%)}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}
+Weight decay & Episodes & 0.5 & 0.997 & 0.5 & 0.997 & 0.5 & 0.997 & 0.5 & 0.997\\\midrule
+\axrow{0}{1{,}000}{WdZeroWeak}{WdZeroStrong}
+\axrow{0.1}{1{,}000}{Weak}{Strong}
+\axrow{1.0}{1{,}000}{WdOneWeak}{WdOneStrong}\midrule
+\axrow{0.1}{300}{NSmallWeak}{NSmallStrong}
+\axrow{0.1}{4{,}000}{NLargeWeak}{NLargeStrong}
+\bottomrule\end{tabular}}
+\caption{Weight decay and data size, at $\prep=0.5$ and 0.997 ($K=4$). Means over
+seeds (\NWdZeroWeakSeeds{} per weight-decay setting, \NNSmallWeakSeeds{} per data-size
+setting); the row with weight decay 0.1 and 1{,}000 episodes is the main setting of
+Table~\ref{tab:main}. Steps as in Table~\ref{tab:main}; blocked swaps on the shared
+swap sets; planning on 50 new levels. Seed ranges in Appendix~\ref{app:axes}.}
+\label{tab:axes}
+\end{table}
+
 \section{What to measure}
 For world models trained on agent data, one-step accuracy on held-out data from the
 same agent is a weak signal: it is high while the model follows the agent's habit,
@@ -331,7 +379,7 @@ of a blocked move at all.
 One environment, small and fully observable, with exact discrete rules; the model
 reads the exact state, so it has no perception problem. One architecture in the main
 results (a CNN); a transformer, with one seed per setting, is in
-Appendix~\ref{app:transformer}. Three CNN seeds per setting, 50 planning levels, and
+Appendix~\ref{app:transformer}. Three CNN seeds per setting (two in the data-size runs), 50 planning levels, and
 planning success varies by tens of points between neighbouring checkpoints. Path history is only one way to give the
 planner a heading; a planner that also replays real past frames may differ. We have not
 trained standard world models (IRIS, DreamerV3, LeWorldModel) on this data; the swap
@@ -398,6 +446,31 @@ previous actions as input, trained for \TfSteps{} steps on data without bumps at
 $\prep=0.97$, behaves like the CNNs in Table~\ref{tab:nobump}: held-out accuracy stays
 $\ge 95\%$ from step \TfHold{} and moving swaps from step \TfSwitch, it follows the habit
 on at most \TfPeakHabit\% of swaps, and it gets no blocked swap right.
+
+\section{Weight decay and data size: seed ranges}\label{app:axes}
+Table~\ref{tab:axes-range} repeats the runs of Table~\ref{tab:axes} with the range
+over seeds in brackets and the remaining windows.
+
+\begin{table}[h]\centering\small
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lllcccccc}\toprule
+Weight decay & Episodes & $\prep$ & Seeds & Peak habit (\%) & Blocked, 1k--3k & Blocked, 8k--20k
+& Planning, 1k--3k & Planning, 8k--20k\\\midrule
+0 & 1{,}000 & 0.5 & \NWdZeroWeakSeeds & \axr{WdZeroWeak}{PeakHabit} & \axr{WdZeroWeak}{BlockedEarly} & \axr{WdZeroWeak}{BlockedLate} & \axr{WdZeroWeak}{PlanEarly} & \axr{WdZeroWeak}{PlanLate}\\
+  &          & 0.997 & \NWdZeroStrongSeeds & \axr{WdZeroStrong}{PeakHabit} & \axr{WdZeroStrong}{BlockedEarly} & \axr{WdZeroStrong}{BlockedLate} & \axr{WdZeroStrong}{PlanEarly} & \axr{WdZeroStrong}{PlanLate}\\
+0.1 & 1{,}000 & 0.5 & \NWeakSeeds & \axr{Weak}{PeakHabit} & \axr{Weak}{BlockedEarly} & \axr{Weak}{BlockedLate} & \axr{Weak}{PlanEarly} & \axr{Weak}{PlanLate}\\
+  &          & 0.997 & \NStrongSeeds & \axr{Strong}{PeakHabit} & \axr{Strong}{BlockedEarly} & \axr{Strong}{BlockedLate} & \axr{Strong}{PlanEarly} & \axr{Strong}{PlanLate}\\
+1.0 & 1{,}000 & 0.5 & \NWdOneWeakSeeds & \axr{WdOneWeak}{PeakHabit} & \axr{WdOneWeak}{BlockedEarly} & \axr{WdOneWeak}{BlockedLate} & \axr{WdOneWeak}{PlanEarly} & \axr{WdOneWeak}{PlanLate}\\
+  &          & 0.997 & \NWdOneStrongSeeds & \axr{WdOneStrong}{PeakHabit} & \axr{WdOneStrong}{BlockedEarly} & \axr{WdOneStrong}{BlockedLate} & \axr{WdOneStrong}{PlanEarly} & \axr{WdOneStrong}{PlanLate}\\\midrule
+0.1 & 300 & 0.5 & \NNSmallWeakSeeds & \axr{NSmallWeak}{PeakHabit} & \axr{NSmallWeak}{BlockedEarly} & \axr{NSmallWeak}{BlockedLate} & \axr{NSmallWeak}{PlanEarly} & \axr{NSmallWeak}{PlanLate}\\
+  &     & 0.997 & \NNSmallStrongSeeds & \axr{NSmallStrong}{PeakHabit} & \axr{NSmallStrong}{BlockedEarly} & \axr{NSmallStrong}{BlockedLate} & \axr{NSmallStrong}{PlanEarly} & \axr{NSmallStrong}{PlanLate}\\
+0.1 & 4{,}000 & 0.5 & \NNLargeWeakSeeds & \axr{NLargeWeak}{PeakHabit} & \axr{NLargeWeak}{BlockedEarly} & \axr{NLargeWeak}{BlockedLate} & \axr{NLargeWeak}{PlanEarly} & \axr{NLargeWeak}{PlanLate}\\
+  &       & 0.997 & \NNLargeStrongSeeds & \axr{NLargeStrong}{PeakHabit} & \axr{NLargeStrong}{BlockedEarly} & \axr{NLargeStrong}{BlockedLate} & \axr{NLargeStrong}{PlanEarly} & \axr{NLargeStrong}{PlanLate}\\
+\bottomrule\end{tabular}}
+\caption{Weight decay and data size: mean over seeds, range in brackets. Blocked swaps
+and planning (\%) averaged over the checkpoints in each step window.}
+\label{tab:axes-range}
+\end{table}
 
 \section{Training and evaluation details}\label{app:details}
 Data: 2{,}500 training layouts with 4 episodes each, 256 held-out episodes on new

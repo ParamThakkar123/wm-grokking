@@ -68,3 +68,12 @@ Newest entries at the bottom. Times are IST. Each entry: what ran, the result, a
   - Turn K=1, p=0.5, seed 0: **96%**. Turn K=1 at p=0.997 (row 8) stopped at step 11,774 and is not synced; it needs `runq` to resume it. Until then the p=0.997 K=1 reference is the repeat-data 98% [97, 98].
   - Other columns: the p=0.997 turn switch is later (967 [716, 1414] vs 772) and the peak habit is higher (93% vs 78%). Planning solves far fewer levels on turn data at every window (e.g. 1k–3k: 20% and 18% vs 45% and 68%).
   - **Against the go/no-go rule** (`e1-next-runs.md`): p=0.997 is above 71% and overlaps the p=0.5 range, and neither K=4 range reaches the K=1 level (96%; 97–98%). That is the **Variant C** case, the same as the CPU seed. The switch `\Eonetrue` stays off until the 20 Dec check.
+
+## 19 Dec 2026
+
+- **E1 last control and E2/E3 scored and synced** (Param's RTX 3050, `jobs/gpu_e1_e3.jsonl` rows 8–28, finished 19 Dec 00:18; `common_swap` on the shared sets at 00:23, then `sync_results` and `axis_results --runs results/runs`). Mean [min, max] over seeds; blocked swaps over 1k–3k, planning (50 levels) over 8k–20k:
+  - **E1 turn K=1, p=0.997, seed 0:** blocked 1k–3k **92%** (turn K=4: 89% [85, 94]). Both turn K=4 settings stay below their turn K=1 controls (82 vs 96, 89 vs 92): still **Variant C**.
+  - **E2 weight decay** (3 seeds). Switch at p=0.5 / 0.997: wd 0 → 556 / 717, wd 0.1 → 543 / 772, wd 1.0 → 543 / 735; peak habit at p=0.997 is 78–79% for all three. Blocked 1k–3k: wd 0 → 81 / 49, wd 0.1 → 84 / 59, wd 1.0 → 77 / 62 (ranges overlap at wd 1.0: 69–83 vs 47–75). wd 1.0 lowers blocked 8k–20k to 85% at both strengths and planning 8k–20k at p=0.5 to 59% [53, 69] (wd 0.1: 84%).
+  - **E3 data size** (2 seeds). Switch at p=0.997: n=300 → 744, n=4000 → 744 (n=1000: 772); peak habit 77–79%. Blocked 1k–3k at p=0.5 / 0.997: n=300 → 85 / 54, n=4000 → 87 / 44. Planning 8k–20k: n=300 → 59 / 65, n=4000 → 85 / **96**.
+  - **Reading:** neither weight decay nor data size moves the habit phase or removes the blocked-move delay under strong habits. Held-out accuracy stays ≥95% from steps 592–743 in every setting, while planning over 8k–20k ranges from 59% to 96%. So held-out accuracy does not predict planning across these axes either.
+- **Overnight crash:** the laptop shut down uncleanly at ~01:54 (Kernel-Power 41 at the 09:49 reboot, no events in between), 3 minutes into the second Dreamer run. AC sleep was set to 30 min; set to never. Queue restarted 18:45 from the Dreamer stage, with E4 cut to the K=4 runs.
