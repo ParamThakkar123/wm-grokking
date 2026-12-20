@@ -1,0 +1,4 @@
+# E5 (if time): dense evaluations 300-1500 (100 per decade) for the switch timing, seed 0, no planning.
+# The _dense suffix keeps these out of paper_results and axis_results.
+{"name": "gate_cnn_r0.5_b0.5_K4_n1000_wd0.1_dense", "data": "data/habit/push_r0.5_b0.5", "history": 4, "seed": 0, "planning": 0, "args": ["--steps", "1500", "--eval-start", "300", "--evals-per-decade", "100"]}
+{"name": "gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_dense", "data": "data/habit/push_r0.997_b0.5", "history": 4, "seed": 0, "planning": 0, "args": ["--steps", "1500", "--eval-start", "300", "--evals-per-decade", "100"]}

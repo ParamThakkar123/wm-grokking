@@ -40,6 +40,7 @@ LABEL = {(0.5, 4): r"$p=0.5$", (0.9, 4): r"$p=0.9$", (0.997, 4): r"$p=0.997$",
 COLOR = {(0.5, 4): "#9ecae1", (0.9, 4): "#4292c6", (0.997, 4): "#08306b",
          (0.5, 1): "#bdbdbd", (0.997, 1): "#636363"}
 THR = 0.95
+P200_FROM = 700  # first checkpoint step re-scored on 200 planning levels
 
 
 def blocked(row: dict) -> float:
@@ -95,6 +96,12 @@ def summarise(run: Path) -> dict:
     for (lo, hi), w in zip(WINDOWS, WIN_NAMES):
         out[f"planHist{w}"] = window_mean(ast, [ph[s] for s in ast], lo, hi) if has_ph else None
     out["plan_hist_at98"] = ph[hit[0][0]] if has_ph and hit else None
+    # Planning re-scored on 200 levels (analyze --planning 200 --tag p200, checkpoints from step 700).
+    p2 = {r["step"]: r["plan_success"] for r in read_jsonl(run / "analysis_p200.jsonl")}
+    late = [s for s in ast if s >= P200_FROM]
+    has_p2 = bool(late) and all(s in p2 for s in late)
+    for (lo, hi), w in zip(WINDOWS[:3], WIN_NAMES[:3]):
+        out[f"planP200{w}"] = window_mean(late, [p2[s] for s in late], lo, hi) if has_p2 else None
     out["curves"] = {"steps": steps, "heldout": [r[new] for r in rows], "moving": [r[mov] for r in rows],
                      "habit": [r[hab] for r in rows], "cs_steps": cst, "blocked": b,
                      "plan_steps": ast, "plan": plan,
@@ -153,6 +160,8 @@ FIELDS = {  # macro suffix: (summary key, formatter)
     "BlindHeldout": ("blind_heldout", pct), "FinalPlan": ("final_plan", pct),
     "PlanHistEarly": ("planHistEarly", pct), "PlanHistMid": ("planHistMid", pct),
     "PlanHistLate": ("planHistLate", pct), "PlanHistAtNinetyEight": ("plan_hist_at98", pct),
+    "PlanTwoHundredEarly": ("planP200Early", pct), "PlanTwoHundredMid": ("planP200Mid", pct),
+    "PlanTwoHundredLate": ("planP200Late", pct),
 }
 TF_FIELDS = FIELDS | {"BlockedLong": ("blockedLong", pct), "PlanLong": ("planLong", pct),
                       "PlanHistLong": ("planHistLong", pct), "FinalBlocked": ("final_blocked", pct)}
@@ -209,6 +218,11 @@ def write_numbers(groups: dict, stats_by_data: dict, out: Path) -> None:
                   f"\\newcommand{{\\PlanAtNinetyEightAllMax}}{{{pct(max(pl))}}}",
                   f"\\newcommand{{\\PlanAtNinetyEightAllMin}}{{{pct(min(pl))}}}",
                   f"\\newcommand{{\\StepAtNinetyEightMax}}{{{steps_str(max(st))}}}"]
+    # 50 vs 200 planning levels: largest change of a window mean, in points, over K = 4 runs.
+    p2 = [r for r in all4 if r.get("planP200Late") is not None]
+    diff = [abs(r[f"planP200{w}"] - r[f"plan{w}"]) for r in p2 for w in WIN_NAMES[:3]]
+    lines += [f"\\newcommand{{\\NRunsPlanTwoHundred}}{{{len(p2)}}}",
+              f"\\newcommand{{\\PlanTwoHundredMaxDiff}}{{{pct(max(diff)) if diff else '--'}}}"]
     (out / "numbers.tex").write_text("\n".join(lines) + "\n")
 
 

@@ -298,6 +298,11 @@ planner: over steps 1k--3k it is \WeakPlanEarly\%, \MediumPlanEarly\% and
 \StrongPlanEarly\% for $\prep=0.5$, 0.9 and 0.997 (ranges
 \WeakPlanEarlyMin--\WeakPlanEarlyMax, \MediumPlanEarlyMin--\MediumPlanEarlyMax{} and
 \StrongPlanEarlyMin--\StrongPlanEarlyMax\%), higher with stronger habits.
+Fifty levels is a small test set, so we re-scored the \NRunsPlanTwoHundred{} runs with
+$K=4$ on 200 new levels: no window mean moves by more than \PlanTwoHundredMaxDiff{}
+points (steps 1k--3k: \WeakPlanTwoHundredEarly\%, \MediumPlanTwoHundredEarly\% and
+\StrongPlanTwoHundredEarly\%; steps 8k--20k: \WeakPlanTwoHundredLate\%,
+\MediumPlanTwoHundredLate\% and \StrongPlanTwoHundredLate\%).
 
 The planner above queries the model with still contexts, so the model never sees a
 heading while planning. We also plan with \emph{path history}: every search node
@@ -405,8 +410,8 @@ of a blocked move at all.
 One environment, small and fully observable, with exact discrete rules; the model
 reads the exact state, so it has no perception problem. One architecture in the main
 results (a CNN); a transformer, with one seed per setting, is in
-Appendix~\ref{app:transformer}. Three CNN seeds per setting (two in the data-size runs), 50 planning levels, and
-planning success varies by tens of points between neighbouring checkpoints. Path history is only one way to give the
+Appendix~\ref{app:transformer}. Three CNN seeds per setting (two in the data-size runs), 50 planning levels
+(200 when re-scoring the $K=4$ runs, which changes little), and planning success varies by tens of points between neighbouring checkpoints. Path history is only one way to give the
 planner a heading; a planner that also replays real past frames may differ. Our standard world model is one DreamerV3 configuration, one seed per
 setting, and at our data size it does not generalise to new levels, so for it
 only the probe on training layouts is informative; IRIS and LeWorldModel are untested.
