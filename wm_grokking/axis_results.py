@@ -8,9 +8,14 @@ that has a metrics.jsonl, groups seeds, and writes:
 
   axes.json  the per-run numbers
   axes.md    one row per setting: mean [min, max] over seeds
-  axes.tex   \\newcommand macros for the E1-E3 settings (full 20k-step runs only;
+  axes.tex   \\newcommand macros for the E1-E3 settings and the DreamerV3 runs (D5) (full 20k-step runs only;
              short CPU runs, named ``_<steps>k``, are listed in axes.md but kept
              out of the macros), with the paper's number formats
+
+DreamerV3 runs (``gate_dreamer3_r<p>_b0.5_K4_n1000_wd<wd>``, D5) get their own
+macros: the swap probe on the training layouts (``train/swap``, the only one they
+get right at all), held-out accuracy, and the best shared-set swap score. The CNN
+gate runs get the same training-layout probe, for comparison.
 
 Blocked swaps come from common_swap.jsonl (run common_swap with the paper's
 shared sets first); planning from analysis.jsonl. Either may be missing: those
@@ -49,6 +54,101 @@ MACRO_FIELDS = {"Switch": ("switch", steps_str), "Hold": ("hold", steps_str), "P
 TURN_DATA = {"TurnWeak": "push_r0.5_b1.0_turn", "TurnStrong": "push_r0.997_b0.75_turn"}
 COLS = ("hold", "switch", "peak_habit", "blind_heldout", "blockedEarly", "blockedMid", "blockedLate",
         "planEarly", "planMid", "planLate", "last_step")
+
+
+DREAMER = re.compile(r"gate_dreamer3_r(?P<p>[\d.]+)_b0\.5_K4_n1000_wd(?P<wd>[\d.]+)$")
+DREAMER_GROUPS = {(0.5, 0.0): "DreamerWeak", (0.997, 0.0): "DreamerStrong",
+                  (0.5, 1.0): "DreamerWeakWdOne", (0.997, 1.0): "DreamerStrongWdOne"}
+# CNN gate runs (wd 0.1, n 1000, K 4, 3 seeds) on the same training-layout probe.
+CNN_TRAIN_GROUPS = {0.5: "CnnWeak", 0.997: "CnnStrong"}
+TMOV, THAB, TBLK = "train/swap/moving_swap_acc", "train/swap/habit_rate", "train/swap/blocked_acc"
+DREAMER_FIELDS = {"TrainMoving": ("train_moving", "pct"), "TrainHabit": ("train_habit", "pct"),
+                  "TrainBlocked": ("train_blocked", "pct"), "PeakTrainHabit": ("peak_train_habit", "pct"),
+                  "PeakTrainHabitStep": ("peak_train_habit_step", "steps"),
+                  "TrainSwitch": ("train_switch", "steps"), "TrainGrid": ("train_grid", "pct"),
+                  "SameGrid": ("same_grid", "pct"), "NewGridMax": ("new_grid_max", "pct"),
+                  "NewCell": ("new_cell", "pct"), "SharedMax": ("shared_max", "pct"),
+                  "LastStep": ("last_step", "steps")}
+
+
+def train_probe(rows: list[dict]) -> dict:
+    """Training-layout swap probe: final values, habit peak, and the step from which moving swaps stay >= 95%."""
+    steps, f = [r["step"] for r in rows], rows[-1]
+    peak = max(rows, key=lambda r: r[THAB])
+    return {"train_moving": f[TMOV], "train_habit": f[THAB], "train_blocked": f[TBLK],
+            "peak_train_habit": peak[THAB], "peak_train_habit_step": peak["step"],
+            "train_switch": first_stable(steps, [r[TMOV] >= THR for r in rows]), "last_step": steps[-1]}
+
+
+def dreamer_summary(run: Path) -> dict:
+    rows = read_jsonl(run / "metrics.jsonl")
+    cs = read_jsonl(run / "common_swap.jsonl")
+    m = DREAMER.match(run.name)
+    cfg = json.loads((run / "config.json").read_text()) if (run / "config.json").exists() else {}
+    shared = [r[f"{d}/{k}"] for r in cs for d in SETS for k in ("moving_swap_acc", "blocked_acc")]
+    return {"run": run.name, "p": float(m["p"]), "wd": float(m["wd"]), **train_probe(rows),
+            "train_grid": rows[-1]["train/grid_acc"], "same_grid": rows[-1]["test_same/grid_acc"],
+            "new_grid_max": max(r[NEW] for r in rows), "new_cell": rows[-1]["test_new/cell_acc"],
+            "shared_max": max(shared) if shared else None,
+            "n_params": cfg.get("n_params"), "lr": cfg.get("lr")}
+
+
+def collect_dreamer(root: Path) -> dict[tuple, dict]:
+    out = {}
+    for run in sorted(root.glob("gate_dreamer3_*")):
+        m = DREAMER.match(run.name)
+        if m and read_jsonl(run / "metrics.jsonl"):
+            out[(float(m["p"]), float(m["wd"]))] = dreamer_summary(run)
+    return out
+
+
+def collect_cnn_train(root: Path) -> dict[float, list[dict]]:
+    out: dict[float, list[dict]] = {}
+    for p in CNN_TRAIN_GROUPS:
+        for run in sorted(root.glob(f"gate_cnn_r{p}_b0.5_K4_n1000_wd0.1*")):
+            meta = parse(run.name)
+            rows = read_jsonl(run / "metrics.jsonl")
+            if meta and not meta["short"] and rows and TMOV in rows[-1]:
+                out.setdefault(p, []).append(train_probe(rows))
+    return out
+
+
+def _lr_tex(lr: float | None) -> str:
+    if lr is None:
+        return "--"
+    mant, exp = f"{lr:.0e}".split("e")
+    return f"${mant}\\times 10^{{{int(exp)}}}$"
+
+
+def dreamer_macros(dreamer: dict[tuple, dict], cnn: dict[float, list[dict]]) -> str:
+    fmt = {"pct": pct, "steps": steps_str}
+    lines = ["% DreamerV3 (D5): one seed per setting; CNN rows: mean [min, max] over the gate seeds."]
+    for key, g in DREAMER_GROUPS.items():
+        r = dreamer.get(key, {})
+        for suf, (k, f) in DREAMER_FIELDS.items():
+            lines.append(f"\\newcommand{{\\{g}{suf}}}{{{fmt[f](r.get(k))}}}")
+    any_run = next(iter(dreamer.values()), {})
+    n = any_run.get("n_params")
+    lines += [f"\\newcommand{{\\DreamerParams}}{{{'--' if n is None else f'{n / 1e6:.1f}'}}}",
+              f"\\newcommand{{\\DreamerLR}}{{{_lr_tex(any_run.get('lr'))}}}",
+              f"\\newcommand{{\\NDreamerRuns}}{{{len(dreamer)}}}"]
+    for p, g in CNN_TRAIN_GROUPS.items():
+        rs = cnn.get(p, [])
+        lines.append(f"\\newcommand{{\\N{g}TrainSeeds}}{{{len(rs)}}}")
+        for suf, k, f in (("TrainSwitch", "train_switch", steps_str), ("PeakTrainHabit", "peak_train_habit", pct),
+                          ("PeakTrainHabitStep", "peak_train_habit_step", steps_str)):
+            mean, lo, hi = stats([r[k] for r in rs])
+            lines += [f"\\newcommand{{\\{g}{suf}}}{{{f(mean)}}}", f"\\newcommand{{\\{g}{suf}Min}}{{{f(lo)}}}",
+                      f"\\newcommand{{\\{g}{suf}Max}}{{{f(hi)}}}"]
+    return "\n".join(lines) + "\n"
+
+
+def dreamer_markdown(dreamer: dict[tuple, dict]) -> str:
+    cols = [k for k, _ in DREAMER_FIELDS.values()]
+    lines = ["", "DreamerV3 (D5), seed 0", "", "| p | wd | " + " | ".join(cols) + " |", "|" + "---|" * (2 + len(cols))]
+    for (p, wd), r in sorted(dreamer.items()):
+        lines.append(f"| {p} | {wd} | " + " | ".join(_cell([r[c]]) for c in cols) + " |")
+    return "\n".join(lines) + "\n"
 
 
 def parse(name: str) -> dict | None:
@@ -149,11 +249,12 @@ def main(argv: list[str] | None = None) -> None:
     groups, skipped = collect(Path(args.runs))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    dreamer, cnn = collect_dreamer(Path(args.runs)), collect_cnn_train(Path(args.runs))
     (out / "axes.json").write_text(json.dumps({"runs": [r for g in groups.values() for r in g],
-                                               "skipped": skipped}, indent=1))
-    table = markdown(groups)
+                                               "dreamer": list(dreamer.values()), "skipped": skipped}, indent=1))
+    table = markdown(groups) + (dreamer_markdown(dreamer) if dreamer else "")
     (out / "axes.md").write_text(table)
-    (out / "axes.tex").write_text(macros(groups, Path(args.data)))
+    (out / "axes.tex").write_text(macros(groups, Path(args.data)) + dreamer_macros(dreamer, cnn))
     print(table + (f"\nskipped (no metrics): {', '.join(skipped)}" if skipped else ""))
 
 
