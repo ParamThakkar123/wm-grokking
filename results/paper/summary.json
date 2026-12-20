@@ -27,7 +27,10 @@
    "planHistMid": null,
    "planHistLate": null,
    "planHistLong": null,
-   "plan_hist_at98": null
+   "plan_hist_at98": null,
+   "planP200Early": null,
+   "planP200Mid": null,
+   "planP200Late": null
   },
   {
    "run": "gate_cnn_r0.5_b0.5_K1_n1000_wd0.1_s1",
@@ -56,7 +59,10 @@
    "planHistMid": null,
    "planHistLate": null,
    "planHistLong": null,
-   "plan_hist_at98": null
+   "plan_hist_at98": null,
+   "planP200Early": null,
+   "planP200Mid": null,
+   "planP200Late": null
   },
   {
    "run": "gate_cnn_r0.5_b0.5_K1_n1000_wd0.1_s2",
@@ -85,7 +91,10 @@
    "planHistMid": null,
    "planHistLate": null,
    "planHistLong": null,
-   "plan_hist_at98": null
+   "plan_hist_at98": null,
+   "planP200Early": null,
+   "planP200Mid": null,
+   "planP200Late": null
   },
   {
    "run": "gate_cnn_r0.5_b0.5_K4_n1000_wd0.1",
@@ -114,7 +123,10 @@
    "planHistMid": 0.7599999999999999,
    "planHistLate": 0.7,
    "planHistLong": NaN,
-   "plan_hist_at98": 0.28
+   "plan_hist_at98": 0.28,
+   "planP200Early": 0.5307142857142857,
+   "planP200Mid": 0.8208333333333333,
+   "planP200Late": 0.8357142857142856
   },
   {
    "run": "gate_cnn_r0.5_b0.5_K4_n1000_wd0.1_s1",
@@ -143,7 +155,10 @@
    "planHistMid": 0.8266666666666668,
    "planHistLate": 0.6685714285714287,
    "planHistLong": NaN,
-   "plan_hist_at98": 0.08
+   "plan_hist_at98": 0.08,
+   "planP200Early": 0.46642857142857147,
+   "planP200Mid": 0.8833333333333333,
+   "planP200Late": 0.8335714285714284
   },
   {
    "run": "gate_cnn_r0.5_b0.5_K4_n1000_wd0.1_s2",
@@ -172,7 +187,10 @@
    "planHistMid": 0.6133333333333334,
    "planHistLate": 0.5914285714285715,
    "planHistLong": NaN,
-   "plan_hist_at98": 0.08
+   "plan_hist_at98": 0.08,
+   "planP200Early": 0.47857142857142854,
+   "planP200Mid": 0.705,
+   "planP200Late": 0.8192857142857142
   },
   {
    "run": "gate_cnn_r0.997_b0.5_K1_n1000_wd0.1",
@@ -201,7 +219,10 @@
    "planHistMid": null,
    "planHistLate": null,
    "planHistLong": null,
-   "plan_hist_at98": null
+   "plan_hist_at98": null,
+   "planP200Early": null,
+   "planP200Mid": null,
+   "planP200Late": null
   },
   {
    "run": "gate_cnn_r0.997_b0.5_K1_n1000_wd0.1_s1",
@@ -230,7 +251,10 @@
    "planHistMid": null,
    "planHistLate": null,
    "planHistLong": null,
-   "plan_hist_at98": null
+   "plan_hist_at98": null,
+   "planP200Early": null,
+   "planP200Mid": null,
+   "planP200Late": null
   },
   {
    "run": "gate_cnn_r0.997_b0.5_K1_n1000_wd0.1_s2",
@@ -259,7 +283,10 @@
    "planHistMid": null,
    "planHistLate": null,
    "planHistLong": null,
-   "plan_hist_at98": null
+   "plan_hist_at98": null,
+   "planP200Early": null,
+   "planP200Mid": null,
+   "planP200Late": null
   },
   {
    "run": "gate_cnn_r0.997_b0.5_K4_n1000_wd0.1",
@@ -288,7 +315,10 @@
    "planHistMid": 0.5933333333333334,
    "planHistLate": 0.72,
    "planHistLong": NaN,
-   "plan_hist_at98": 0.06
+   "plan_hist_at98": 0.06,
+   "planP200Early": 0.55,
+   "planP200Mid": 0.7208333333333333,
+   "planP200Late": 0.8264285714285714
   },
   {
    "run": "gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_s1",
@@ -317,7 +347,10 @@
    "planHistMid": 0.6866666666666669,
    "planHistLate": 0.7971428571428572,
    "planHistLong": NaN,
-   "plan_hist_at98": 0.04
+   "plan_hist_at98": 0.04,
+   "planP200Early": 0.8235714285714286,
+   "planP200Mid": 0.835,
+   "planP200Late": 0.8007142857142858
   },
   {
    "run": "gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_s2",
@@ -346,7 +379,10 @@
    "planHistMid": 0.7866666666666666,
    "planHistLate": 0.7999999999999999,
    "planHistLong": NaN,
-   "plan_hist_at98": 0.02
+   "plan_hist_at98": 0.02,
+   "planP200Early": 0.7264285714285714,
+   "planP200Mid": 0.8241666666666667,
+   "planP200Late": 0.8007142857142858
   },
   {
    "run": "gate_cnn_r0.9_b0.5_K4_n1000_wd0.1",
@@ -375,7 +411,10 @@
    "planHistMid": 0.48,
    "planHistLate": 0.5485714285714286,
    "planHistLong": NaN,
-   "plan_hist_at98": 0.08
+   "plan_hist_at98": 0.08,
+   "planP200Early": 0.635,
+   "planP200Mid": 0.7566666666666667,
+   "planP200Late": 0.7421428571428572
   },
   {
    "run": "gate_cnn_r0.9_b0.5_K4_n1000_wd0.1_s1",
@@ -404,7 +443,10 @@
    "planHistMid": 0.85,
    "planHistLate": 0.7057142857142857,
    "planHistLong": NaN,
-   "plan_hist_at98": 0.08
+   "plan_hist_at98": 0.08,
+   "planP200Early": 0.6935714285714286,
+   "planP200Mid": 0.8933333333333332,
+   "planP200Late": 0.8621428571428572
   },
   {
    "run": "gate_cnn_r0.9_b0.5_K4_n1000_wd0.1_s2",
@@ -433,7 +475,10 @@
    "planHistMid": 0.47666666666666674,
    "planHistLate": 0.6428571428571429,
    "planHistLong": NaN,
-   "plan_hist_at98": 0.04
+   "plan_hist_at98": 0.04,
+   "planP200Early": 0.59,
+   "planP200Mid": 0.7366666666666667,
+   "planP200Late": 0.7942857142857143
   }
  ],
  "skipped": [
