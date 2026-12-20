@@ -226,6 +226,40 @@ def write_numbers(groups: dict, stats_by_data: dict, out: Path) -> None:
     (out / "numbers.tex").write_text("\n".join(lines) + "\n")
 
 
+DENSE = {0.5: "DenseWeak", 0.997: "DenseStrong"}  # E5: seed 0, steps 300-1500, dense evaluations
+
+
+def write_dense(root: Path, groups: dict, out: Path) -> None:
+    """Switch timing from the dense-evaluation runs (``..._wd0.1_dense``), against
+    seed 0 of the same setting evaluated at the usual rate. Appends to numbers.tex."""
+    new, mov, hab = "test_new/grid_acc", "test_new/swap/moving_swap_acc", "test_new/swap/habit_rate"
+    lines, shift = [], []
+    for p, g in DENSE.items():
+        run = root / f"gate_cnn_r{p:g}_b0.5_K4_n1000_wd0.1_dense"
+        rows = read_jsonl(run / "metrics.jsonl")
+        sparse = [r for r in groups.get((p, 4), []) if r["seed"] == 0]
+        if not (run / "done.json").exists() or not rows:
+            lines += [f"\\newcommand{{\\{g}{k}}}{{--}}" for k in ("Switch", "PeakHabit", "PeakHabitStep")]
+            continue
+        steps = [r["step"] for r in rows]
+        sw = first_stable(steps, [r[mov] >= THR for r in rows])
+        pk = max(rows, key=lambda r: r[hab])
+        lines += [f"\\newcommand{{\\{g}Switch}}{{{steps_str(sw)}}}",
+                  f"\\newcommand{{\\{g}PeakHabit}}{{{pct(pk[hab])}}}",
+                  f"\\newcommand{{\\{g}PeakHabitStep}}{{{steps_str(pk['step'])}}}"]
+        if sw is not None and sparse and sparse[0]["switch"] is not None:
+            shift.append(abs(sw - sparse[0]["switch"]))
+        cfg = json.loads((run / "config.json").read_text())
+        lines += [f"\\renewcommand{{\\DenseEvalsPerDecade}}{{{cfg['evals_per_decade']}}}",
+                  f"\\renewcommand{{\\DenseFrom}}{{{steps_str(cfg['eval_start'])}}}",
+                  f"\\renewcommand{{\\DenseTo}}{{{steps_str(cfg['steps'])}}}"]
+    head = [r"\newcommand{\DenseEvalsPerDecade}{--}", r"\newcommand{\DenseFrom}{--}",
+            r"\newcommand{\DenseTo}{--}"]
+    tail = [f"\\newcommand{{\\DenseSwitchShiftMax}}{{{steps_str(max(shift)) if shift else '--'}}}"]
+    with open(out / "numbers.tex", "a") as f:
+        f.write("\n".join(head + lines + tail) + "\n")
+
+
 def write_tf(root: Path, out: Path) -> list[str]:
     """Macros (mean, Min, Max over seeds) and a table for the transformer runs
     (``gate_tf_*``, seeds 0-2) on the data with blocked moves."""
@@ -395,6 +429,7 @@ def main(argv: list[str] | None = None) -> None:
     runs, skipped = find_runs(Path(args.runs))
     groups = group(runs)
     write_numbers(groups, data_stats(Path(args.data)), out)
+    write_dense(Path(args.runs), groups, out)
     write_table(groups, out)
     fig_curves(groups, out)
     fig_blocked(groups, out)
