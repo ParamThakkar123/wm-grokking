@@ -364,6 +364,32 @@ swap sets; planning on 50 new levels. Seed ranges in Appendix~\ref{app:axes}.}
 \label{tab:axes}
 \end{table}
 
+\subsection{A standard world model}\label{sec:dreamer}
+We also train the world model of DreamerV3~\citep{hafner2023dreamerv3} (categorical
+latents, image encoder and decoder, \DreamerParams{}M parameters) on the same
+episodes rendered as images, with $K=4$ frames of context, at $\prep=0.5$ and 0.997
+and weight decay 0 and 1.0, one seed each, for \DreamerStrongLastStep{} steps
+(Appendix~\ref{app:dreamer}). Its predicted frames are decoded back to grids, so the
+same probes apply. At this data size it does not generalise to new levels: at no
+checkpoint is a predicted grid on a new layout exactly right (though
+\DreamerStrongNewCell\% of cells are, at $\prep=0.997$), and it gets none of the
+shared swaps right. On the training layouts, where it predicts \DreamerStrongTrainGrid\%
+of grids exactly, the swap probe shows the effects we found in the CNN, only later and
+longer. With strong habits it follows the habit on up to \DreamerStrongPeakTrainHabit\%
+of swaps (at step \DreamerStrongPeakTrainHabitStep; \DreamerWeakPeakTrainHabit\% with
+weak habits), and at step \DreamerStrongLastStep{} still on \DreamerStrongTrainHabit\%,
+with \DreamerStrongTrainMoving\% of moving swaps right against \DreamerWeakTrainMoving\%
+with weak habits. On the same probe the CNN follows the habit on up to
+\CnnStrongPeakTrainHabit\% of swaps at step \CnnStrongPeakTrainHabitStep{} and gets
+moving swaps right $\ge 95\%$ from step \CnnStrongTrainSwitch; no DreamerV3 run gets
+there. Blocked swaps on the training layouts are \DreamerStrongTrainBlocked\% (strong
+habits) and \DreamerWeakTrainBlocked\% (weak) at the last step, and weight decay 1.0
+lowers both moving and blocked swaps further (to \DreamerStrongWdOneTrainMoving\% and
+\DreamerStrongWdOneTrainBlocked\% with strong habits). Held-out accuracy
+does not show this either: on held-out episodes of the training layouts the
+strong-habit model predicts \DreamerStrongSameGrid\% of grids exactly, the weak-habit
+one \DreamerWeakSameGrid\%.
+
 \section{What to measure}
 For world models trained on agent data, one-step accuracy on held-out data from the
 same agent is a weak signal: it is high while the model follows the agent's habit,
@@ -381,9 +407,9 @@ reads the exact state, so it has no perception problem. One architecture in the 
 results (a CNN); a transformer, with one seed per setting, is in
 Appendix~\ref{app:transformer}. Three CNN seeds per setting (two in the data-size runs), 50 planning levels, and
 planning success varies by tens of points between neighbouring checkpoints. Path history is only one way to give the
-planner a heading; a planner that also replays real past frames may differ. We have not
-trained standard world models (IRIS, DreamerV3, LeWorldModel) on this data; the swap
-probe applies to them by decoding predicted frames, and that is the next step.
+planner a heading; a planner that also replays real past frames may differ. Our standard world model is one DreamerV3 configuration, one seed per
+setting, and at our data size it does not generalise to new levels, so for it
+only the probe on training layouts is informative; IRIS and LeWorldModel are untested.
 
 {\small
 \bibliographystyle{plainnat}
@@ -470,6 +496,40 @@ Weight decay & Episodes & $\prep$ & Seeds & Peak habit (\%) & Blocked, 1k--3k & 
 \caption{Weight decay and data size: mean over seeds, range in brackets. Blocked swaps
 and planning (\%) averaged over the checkpoints in each step window.}
 \label{tab:axes-range}
+\end{table}
+
+\section{DreamerV3 world model}\label{app:dreamer}
+We use the DreamerV3 world model of the \texttt{simulusion} library (its 12M
+configuration: recurrent state-space model with 32 categorical latents of 16 classes,
+convolutional image encoder and decoder, reward and continue heads;
+\DreamerParams{}M parameters), trained world-model only, with no actor or critic.
+Each $10\times10$ grid is rendered at 6 pixels per cell and padded to a
+$64\times64$ RGB image. Training samples random windows of 16 frames from the same
+1{,}000 training episodes as the CNN (batch 64), with the library's LaProp optimiser
+at learning rate \DreamerLR{} (the library default, $4\times10^{-5}$, had not learned
+any object positions after 1{,}500 steps) and decoupled weight decay 0 or 1.0;
+\DreamerStrongLastStep{} steps, fp32. To predict a transition, the model observes the
+$K=4$ context frames, imagines one step under the given action from the prior, and
+decodes the image, which is mapped back to a grid by the nearest cell colour.
+Evaluations and checkpoints follow the CNN schedule (30 and 15 per decade from step
+100). Table~\ref{tab:dreamer} gives the final numbers.
+
+\begin{table}[h]\centering\small
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{llccccccccc}\toprule
+& & \multicolumn{4}{c}{Swaps on training layouts (\%)} & \multicolumn{3}{c}{Exact grids (\%)} & \multicolumn{2}{c}{New layouts (\%)}\\
+\cmidrule(lr){3-6}\cmidrule(lr){7-9}\cmidrule(lr){10-11}
+$\prep$ & Weight decay & moving & blocked & habit & peak habit & train & held-out, seen layouts & new (best) & cells & shared swaps (best)\\\midrule
+0.5 & 0 & \DreamerWeakTrainMoving & \DreamerWeakTrainBlocked & \DreamerWeakTrainHabit & \DreamerWeakPeakTrainHabit & \DreamerWeakTrainGrid & \DreamerWeakSameGrid & \DreamerWeakNewGridMax & \DreamerWeakNewCell & \DreamerWeakSharedMax\\
+0.997 & 0 & \DreamerStrongTrainMoving & \DreamerStrongTrainBlocked & \DreamerStrongTrainHabit & \DreamerStrongPeakTrainHabit & \DreamerStrongTrainGrid & \DreamerStrongSameGrid & \DreamerStrongNewGridMax & \DreamerStrongNewCell & \DreamerStrongSharedMax\\
+0.5 & 1.0 & \DreamerWeakWdOneTrainMoving & \DreamerWeakWdOneTrainBlocked & \DreamerWeakWdOneTrainHabit & \DreamerWeakWdOnePeakTrainHabit & \DreamerWeakWdOneTrainGrid & \DreamerWeakWdOneSameGrid & \DreamerWeakWdOneNewGridMax & \DreamerWeakWdOneNewCell & \DreamerWeakWdOneSharedMax\\
+0.997 & 1.0 & \DreamerStrongWdOneTrainMoving & \DreamerStrongWdOneTrainBlocked & \DreamerStrongWdOneTrainHabit & \DreamerStrongWdOnePeakTrainHabit & \DreamerStrongWdOneTrainGrid & \DreamerStrongWdOneSameGrid & \DreamerStrongWdOneNewGridMax & \DreamerStrongWdOneNewCell & \DreamerStrongWdOneSharedMax\\
+\bottomrule\end{tabular}}
+\caption{DreamerV3 world model, one seed per setting, at the last step unless marked:
+``peak habit'' is the largest habit rate over training, ``best'' the best checkpoint.
+Swaps on training layouts use the model's own training episodes; shared swaps are the
+sets of the main results.}
+\label{tab:dreamer}
 \end{table}
 
 \section{Training and evaluation details}\label{app:details}

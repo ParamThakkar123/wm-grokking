@@ -74,3 +74,37 @@ def test_macros_skip_short_runs_and_cover_every_setting(tmp_path):
     for g in A.AXIS_GROUPS.values():
         assert f"\\newcommand{{\\{g}PlanLate}}" in tex
     assert "| 8k |" in A.markdown(groups)
+
+
+def _dreamer_run(root: Path, name: str, habit: list[float]) -> Path:
+    run = root / name
+    run.mkdir(parents=True)
+    steps = [100, 1000, 4000, 20000]
+    _write(run / "metrics.jsonl", [
+        {"step": s, "train/swap/moving_swap_acc": [0.0, 0.3, 0.97, 0.98][i], "train/swap/habit_rate": habit[i],
+         "train/swap/blocked_acc": [0.0, 0.1, 0.2, 0.4][i], "train/grid_acc": 0.9, "test_same/grid_acc": 0.6,
+         "test_new/grid_acc": 0.0, "test_new/cell_acc": 0.91} for i, s in enumerate(steps)])
+    _write(run / "common_swap.jsonl", [{"step": 20000, **{f"{d}/{k}": 0.0 for d in A.SETS
+                                                          for k in ("moving_swap_acc", "blocked_acc")}}])
+    (run / "config.json").write_text(json.dumps({"n_params": 8_025_923, "lr": 3e-4}))
+    return run
+
+
+def test_dreamer_macros(tmp_path):
+    _dreamer_run(tmp_path, "gate_dreamer3_r0.997_b0.5_K4_n1000_wd0", [0.0, 0.47, 0.3, 0.2])
+    cnn = _run(tmp_path, "gate_cnn_r0.997_b0.5_K4_n1000_wd0.1", 0.6)
+    _write(cnn / "metrics.jsonl", [{"step": s, "train/swap/moving_swap_acc": m, "train/swap/habit_rate": h,
+                                    "train/swap/blocked_acc": 0.5} for s, m, h in
+                                   ((100, 0.0, 0.2), (500, 0.5, 0.79), (1000, 0.96, 0.1), (2000, 0.99, 0.0))])
+    d, c = A.collect_dreamer(tmp_path), A.collect_cnn_train(tmp_path)
+    assert set(d) == {(0.997, 0.0)} and len(c[0.997]) == 1
+    tex = A.dreamer_macros(d, c)
+    assert "\\newcommand{\\DreamerStrongPeakTrainHabit}{47}" in tex
+    assert "\\newcommand{\\DreamerStrongPeakTrainHabitStep}{1{,}000}" in tex
+    assert "\\newcommand{\\DreamerStrongTrainSwitch}{4{,}000}" in tex
+    assert "\\newcommand{\\DreamerStrongSharedMax}{0}" in tex
+    assert "\\newcommand{\\DreamerWeakTrainMoving}{--}" in tex  # missing setting still defined
+    assert "\\newcommand{\\DreamerParams}{8.0}" in tex and "10^{-4}" in tex
+    assert "\\newcommand{\\CnnStrongTrainSwitch}{1{,}000}" in tex
+    assert "\\newcommand{\\CnnStrongPeakTrainHabit}{79}" in tex
+    assert "\\newcommand{\\NCnnWeakTrainSeeds}{0}" in tex
