@@ -38,7 +38,7 @@
 \newcommand{\axr}[2]{\axm{#1}{#2}\,{\scriptsize[\axm{#1}{#2Min}, \axm{#1}{#2Max}]}}
 \newcommand{\axrow}[4]{#1 & #2 & \axm{#3}{Hold} & \axm{#4}{Hold} & \axm{#3}{Switch} & \axm{#4}{Switch}
   & \axm{#3}{BlockedEarly} & \axm{#4}{BlockedEarly} & \axm{#3}{PlanLate} & \axm{#4}{PlanLate}\\}
-\newif\ifEone \Eonefalse % E1 paragraph in Sec. 4.2; see the comment there
+\newif\ifEone \Eonetrue % E1 paragraph in Sec. 4.2 (Variant C, checked 20 Dec); see the comment there
 
 \title{Held-Out Accuracy Hides What World Models Ignore:\\
 Habits and Blocked Moves over Training}
@@ -63,9 +63,13 @@ after. (ii) Swaps into a wall or an immovable box, where the correct prediction
 is that nothing happens, are learned much later when the model sees past frames,
 and later still with strong habits: \WeakBlockedEarly\% versus
 \StrongBlockedEarly\% correct over steps 1k--3k, against
-\StrongKOneBlockedEarly\% for a model that sees one frame. (iii) Planning lags whatever the habit strength: at the first checkpoint
+\StrongKOneBlockedEarly\% for a model that sees one frame. The extra delay under strong
+habits goes away when bumps turn instead of repeating the last move. (iii) Planning
+lags whatever the habit strength: at the first checkpoint
 where held-out accuracy reaches 98\%, models solve at most
-\PlanAtNinetyEightAllMax\% of new levels. One-step held-out accuracy, the usual
+\PlanAtNinetyEightAllMax\% of new levels. The world model of DreamerV3 shows (i) and
+(ii) on its training layouts, and more slowly: after \DreamerStrongLastStep{} steps it
+still follows a strong habit on \DreamerStrongTrainHabit\% of swaps. One-step held-out accuracy, the usual
 world-model metric, says little about either the action or planning. A data
 collector that never bumps into obstacles gives the model no blocked moves to
 learn from, and its plans walk through walls; we show what to measure instead.
@@ -113,12 +117,13 @@ immovable box, and the correct prediction is that nothing changes.}\label{fig:ov
   reach \StrongBlindHeldout\% exact held-out accuracy while ignoring the action. The
   phase is short (Section~\ref{sec:habit}).
 \item When the model sees past frames, blocked moves are learned much later than
-  other moves, and later with stronger habits; with one frame they are learned early
-  (Section~\ref{sec:blocked}).
+  other moves, and later with stronger habits, because in the data blocked moves repeat
+  the previous move; with one frame they are learned early (Section~\ref{sec:blocked}).
 \item Held-out one-step accuracy does not predict planning: it is near perfect long
   before planning works, whatever the habit strength (Section~\ref{sec:planning}). The
   habit phase and this planning lag also appear in a transformer
-  (Appendix~\ref{app:transformer}).
+  (Appendix~\ref{app:transformer}), and the habit phase and late blocked moves in the
+  world model of DreamerV3 (Section~\ref{sec:dreamer}).
 \item A practical point for data collection: with a collector that never bumps into
   obstacles, every model we trained, CNN or transformer, got \NoBumpBlockedMax\% of
   blocked moves right and solved at most \NoBumpPlanMax\% of levels; correcting
@@ -233,7 +238,10 @@ gets under 5\% of moving swaps right, and follows the habit on up to
 \WeakPeakHabit\% of swaps and held-out accuracy before the action is read stays at
 \WeakBlindHeldout\%. The phase is short. Moving swaps are right $\ge 95\%$ of the time
 from step \StrongSwitch{} with strong habits and \WeakSwitch{} with weak ones; held-out
-accuracy stays above 95\% from steps \StrongHold{} and \WeakHold{}. So the habit delays
+accuracy stays above 95\% from steps \StrongHold{} and \WeakHold{}. Evaluating seed 0
+\DenseEvalsPerDecade{} times per decade between steps \DenseFrom{} and \DenseTo{} moves its
+switch by at most \DenseSwitchShiftMax{} steps (to \DenseStrongSwitch{} and
+\DenseWeakSwitch), so the switch steps do not depend on how often we evaluate. So the habit delays
 the action by a few hundred steps, and held-out accuracy can be high during that
 time. With one frame of context ($K=1$), where the heading cannot be seen, the peak
 habit rate is \StrongKOnePeakHabit\% at $\prep=0.997$.
@@ -248,12 +256,9 @@ when moving swaps are already near perfect, models trained on weak habits get
 \MediumBlockedEarly\% (\MediumBlockedEarlyMin--\MediumBlockedEarlyMax\%). By steps
 8k--20k they reach \WeakBlockedLate\%, \MediumBlockedLate\% and \StrongBlockedLate\%. All models are scored on the same swaps,
 so the difference is not due to the test states.
-% E1 (turn bumps). Off until a person has checked the GPU turn-bump seeds (go/no-go
-% 20 Dec): the paragraph states which way the result went, so it must not switch on
-% by itself. Variant C (docs/notes/e1-text-draft.md) is what the CPU seed points to;
-% if the GPU seeds disagree, replace it with Variant A or B, then set \Eonetrue in the
-% preamble. With the turn-data K=1 runs in, cite \TurnWeakKOneBlockedEarly and
-% \TurnStrongKOneBlockedEarly beside the repeat-data K=1 numbers.
+% E1 (turn bumps). Variant C (docs/notes/e1-text-draft.md), confirmed on the GPU
+% seeds at the 20 Dec go/no-go: K=4 turn ranges overlap across habit strengths and
+% stay below the turn-data K=1 controls. The \else branch is the pre-E1 text.
 \ifEone
 In this data, blocked moves occur only as bumps that repeat the previous move, and
 stronger habits make the repeated case more typical. We test this with data in which
@@ -264,9 +269,10 @@ strength disappears: models with $K=4$ frames get \TurnStrongBlockedEarly\%
 ($\prep=0.997$, range \TurnStrongBlockedEarlyMin--\TurnStrongBlockedEarlyMax\%) and
 \TurnWeakBlockedEarly\% ($\prep=0.5$, \TurnWeakBlockedEarlyMin--\TurnWeakBlockedEarlyMax\%)
 of blocked swaps right over steps 1k--3k. So the extra delay under strong habits comes
-from how blocked moves enter the data. Both settings stay below the one-frame controls
-(\WeakKOneBlockedEarly\% and \StrongKOneBlockedEarly\%), which cannot see the previous
-move, so a smaller delay from past frames remains, and we leave its mechanism open.
+from how blocked moves enter the data. Both settings stay below one-frame controls
+trained on the same turning-bump data (\TurnWeakKOneBlockedEarly\% and
+\TurnStrongKOneBlockedEarly\%, one seed each), which cannot see the previous move, so a
+smaller delay from past frames remains, and we leave its mechanism open.
 \else
 A plausible reason, which we have
 not tested, is that in the data blocked moves occur only as bumps that repeat the
