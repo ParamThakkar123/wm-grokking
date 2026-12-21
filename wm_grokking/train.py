@@ -225,8 +225,8 @@ def main(argv: list[str] | None = None) -> dict:
         raise ValueError("--action-dropout needs the cnn model (the transformer has no \"none\" action)")
     if args.action_dropout > 0 and args.relabel > 0:
         print("warning: a relabelled sample can also lose its action (random-action target, no action input)")
-    if args.relabel > 0 and info.name != "pushworld":
-        raise ValueError("--relabel needs Push-world data")
+    if (args.relabel > 0 or args.action_dropout > 0) and info.name != "pushworld":
+        raise ValueError("--relabel and --action-dropout need Push-world data (Life's \"none\" would hit its no-op)")
     train, eval_splits, replay, swaps = load_data(args)
     hist = M.Hist(args.history, info.n_actions)
     # Episodes stay whole on the device; a sample is a flat (episode, step)

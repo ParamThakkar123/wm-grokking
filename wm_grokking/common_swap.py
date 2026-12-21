@@ -55,7 +55,9 @@ def main(argv: list[str] | None = None) -> None:
     skipped: dict[str, str] = {}
     if args.guidance != 1.0:
         for r, c in zip(runs, configs):
-            if c.get("model") != "cnn":
+            if c.get("env", "pushworld") != "pushworld":
+                skipped[r.name] = f"env {c.get('env')!r}: guidance is Push-world only"
+            elif c.get("model") != "cnn":
                 skipped[r.name] = f"model {c.get('model')!r}: guidance needs a cnn run"
             elif c.get("action_dropout", 0) == 0:
                 skipped[r.name] = "trained without --action-dropout, so it has no \"none\" action to guide with"

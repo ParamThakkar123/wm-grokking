@@ -198,3 +198,12 @@ def test_guidance_skips_unsuited_runs(data_dir, tmp_path, capsys):
     out = capsys.readouterr().out
     assert "nodrop: skipped" in out and "tf: skipped" in out
     assert not list(tmp_path.glob("*/common_swap_g2.jsonl"))
+
+
+@pytest.mark.parametrize("flag", ["--action-dropout", "--relabel"])
+def test_fix_flags_reject_life(tmp_path, flag):
+    spec = G.LifeSpec(probe3_all_per_code=1, probe5_count=8)
+    data = tmp_path / "life"
+    G.write_splits(spec, G.build_splits(spec, SMALL, seed=0), data)
+    with pytest.raises(ValueError, match="Push-world"):
+        T.main(train_args(data, tmp_path / "r", flag, "0.2"))
