@@ -80,15 +80,21 @@ def test_bump_policy():
     assert chances > 200 and 0.42 < taken / chances < 0.58
 
 
-def test_repeat_bumps_unchanged():
-    """bump_mode="repeat" (the default) reproduces the data the paper used, byte for byte."""
+def test_repeat_and_turn_unchanged():
+    """bump_mode="repeat" (the default) and "turn" reproduce the data the paper used, byte for byte."""
     import hashlib
+
+    def digest(spec):
+        r, _ = spec.rollout(spec.sample_layouts(np.random.default_rng(0), 50), np.random.default_rng(1))
+        return hashlib.sha1(r.states.tobytes() + r.actions.astype(np.int64).tobytes()).hexdigest()
 
     for spec in (G.PushSpec(policy="habit", p_repeat=0.97, p_bump=0.5),
                  G.PushSpec(policy="habit", p_repeat=0.97, p_bump=0.5, bump_mode="repeat")):
-        r, _ = spec.rollout(spec.sample_layouts(np.random.default_rng(0), 50), np.random.default_rng(1))
-        digest = hashlib.sha1(r.states.tobytes() + r.actions.astype(np.int64).tobytes()).hexdigest()
-        assert digest == "9d6e0fb4290b524cd6b1eea9dd80e8e90c2f1c15"
+        assert digest(spec) == "9d6e0fb4290b524cd6b1eea9dd80e8e90c2f1c15"
+    for r, b, want in ((0.97, 0.5, "2e5628d1640f015ecb021b1faf8a95c782ef9a89"),
+                       (0.997, 0.75, "bb82924ab4db75f64ce5115c4bff70172d7c006f"),
+                       (0.5, 1.0, "36be13f7d8b81db02c5bcdbc0a82d55e199de13d")):
+        assert digest(G.PushSpec(policy="habit", p_repeat=r, p_bump=b, bump_mode="turn")) == want
 
 
 def test_turn_bump_policy():
@@ -105,13 +111,58 @@ def test_turn_bump_policy():
     assert not np.isin(enc, spec.holdout_enc).any()
 
 
+def test_side_mode_bumps_with_heading_free():
+    """bump_mode="side": as "turn" with the heading blocked, plus side bumps with the heading free."""
+    spec = G.PushSpec(policy="habit", p_repeat=0.997, p_bump=1.0, bump_mode="side")
+    r, ok = spec.rollout(spec.sample_layouts(np.random.default_rng(0), 50), np.random.default_rng(1))
+    assert ok.all()
+    b, steps = r.actions.shape
+    blocked = (r.states[:, 1:] == r.states[:, :-1]).all(axis=(2, 3))
+    assert not blocked[:, 0].any()
+    assert not (blocked[:, 1:] & blocked[:, :-1]).any()  # never right after another bump
+    assert not (r.actions[:, 1:] == r.actions[:, :-1])[blocked[:, 1:]].any()  # never the previous move
+    enc = np.stack([spec.encode(P.local_config(r.states[:, t], r.actions[:, t])) for t in range(steps)], 1)
+    assert not np.isin(enc, spec.holdout_enc).any()
+
+    all_a = np.arange(4)
+    free_bumps = blocked_heading = chances = resumed = 0
+    for i in range(b):
+        for t in range(1, steps):
+            s, prev = r.states[i, t], r.actions[i, t - 1]
+            allowed = ~np.isin(spec.encode(P.local_config(np.repeat(s[None], 4, 0), all_a)), spec.holdout_enc)
+            stuck = (P.transition(np.repeat(s[None], 4, 0), all_a) == s).all(axis=(1, 2))
+            if not blocked[i, t - 1] and allowed[prev] and (allowed & stuck & (all_a != prev)).any():
+                chances += 1
+            if not blocked[i, t]:
+                continue
+            if stuck[prev]:
+                blocked_heading += 1
+            else:
+                free_bumps += 1
+                if t + 1 < steps:
+                    resumed += r.actions[i, t + 1] == prev  # the next step resumes the heading
+    assert free_bumps > 20 and blocked_heading > 5
+    assert free_bumps + blocked_heading == chances  # p_bump 1.0 takes every chance
+    assert resumed / free_bumps > 0.95
+
+
+def test_side_mode_p_bump_scales_blocked_share():
+    shares = []
+    for p in (0.1, 0.4):
+        spec = G.PushSpec(policy="habit", p_repeat=0.997, p_bump=p, bump_mode="side")
+        r, _ = spec.rollout(spec.sample_layouts(np.random.default_rng(0), 100), np.random.default_rng(1))
+        shares.append((r.states[:, 1:] == r.states[:, :-1]).all(axis=(2, 3)).mean())
+    assert 0.02 < shares[0] < shares[1]
+
+
 def test_bump_mode_validated_and_round_trips(tmp_path):
     with pytest.raises(ValueError):
         G.PushSpec(policy="habit", bump_mode="sideways")
-    spec = G.PushSpec(policy="habit", p_repeat=0.97, p_bump=0.5, bump_mode="turn", probe_per_config=3)
-    G.write_splits(spec, G.build_splits(spec, SMALL, seed=0), tmp_path / "turn")
-    back = G.spec_from_manifest(read_manifest(tmp_path / "turn"))
-    assert back.bump_mode == "turn" and back.p_bump == 0.5
+    for mode in ("turn", "side"):
+        spec = G.PushSpec(policy="habit", p_repeat=0.97, p_bump=0.5, bump_mode=mode, probe_per_config=3)
+        G.write_splits(spec, G.build_splits(spec, SMALL, seed=0), tmp_path / mode)
+        back = G.spec_from_manifest(read_manifest(tmp_path / mode))
+        assert back.bump_mode == mode and back.p_bump == 0.5
     old = read_manifest(tmp_path / "turn")
     del old["spec"]["bump_mode"]  # manifests written before the option existed
     assert G.spec_from_manifest(old).bump_mode == "repeat"
