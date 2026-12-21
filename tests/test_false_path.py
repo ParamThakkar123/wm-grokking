@@ -8,7 +8,7 @@ from wm_grokking import false_path as FP
 from wm_grokking.envs import pushworld as P
 from wm_grokking.eval.planning import make_planning_set
 
-KINDS = ("through_wall", "stall", "stall_push")
+KINDS = ("through_wall", "stall", "stall_push", "push_blocked")
 
 
 def lvl(*rows):
@@ -41,7 +41,18 @@ def test_q0_is_exact():
 def test_classes_cover_the_random_states():
     s, a = all_queries(random_states())
     seen = set(FP.transition_class(s, a).tolist())
-    assert {FP.WALK, FP.PUSH, FP.WALL, FP.EDGE, FP.BOX_BLOCKED} - {FP.EDGE} <= seen
+    assert {FP.WALK, FP.PUSH, FP.WALL, FP.BOX_BLOCKED} <= seen
+    edge = lvl("@ $", "  .")
+    got = FP.transition_class(np.stack([edge, edge, edge]), np.array([P.UP, P.RIGHT, P.DOWN]))
+    assert got.tolist() == [FP.EDGE, FP.WALK, FP.WALK]
+    tight = lvl("@$.", "   ")
+    assert FP.transition_class(tight[None], np.array([P.RIGHT])).tolist() == [FP.PUSH]
+    far = lvl("@ $", "  .")
+    far[0, 1] = P.BOX
+    far[1, 1] = P.TARGET
+    assert FP.transition_class(far[None], np.array([P.RIGHT])).tolist() == [FP.BOX_BLOCKED]
+    off = lvl(" @$", "  .")
+    assert FP.transition_class(off[None], np.array([P.RIGHT])).tolist() == [FP.BOX_EDGE]
 
 
 def test_deterministic():
@@ -196,8 +207,28 @@ def test_cli_smoke_and_resume(tmp_path):
             "--kinds", "through_wall", "stall", "--out", str(out), "--paper", str(paper)]
     FP.main(argv)
     rows = [json.loads(line) for line in (out / "rows.jsonl").read_text().splitlines()]
-    assert len(rows) == 2 * 2 * 2 * 2  # kinds x q x seeds x levels
-    assert {r["seed"] for r in rows} == {0, 1}
+    assert len(rows) == 2 * 2 * 2  # kinds x q x levels; q = 0, 1 are stored once
+    assert {r["seed"] for r in rows} == {0}
     assert (paper / "false_path.tex").exists() and (paper / "fig_false_path.pdf").exists()
     FP.main(argv)  # finished groups are skipped
     assert len((out / "rows.jsonl").read_text().splitlines()) == len(rows)
+
+
+def test_push_blocked_shape():
+    step = FP.faulty_step("push_blocked", 1.0, 0)
+    # box against a wall: the box overwrites the wall, the agent takes the box's cell
+    g = lvl("#######", "#@$#. #", "#     #", "#######")
+    out = step(g[None], np.array([P.RIGHT]))[0]
+    want = g.copy()
+    want[1, 1], want[1, 2], want[1, 3] = P.FLOOR, P.AGENT, P.BOX
+    assert np.array_equal(out, want) and (out != g).sum() == 3
+    # box against a box, agent on a target, near box on a target
+    g2 = lvl("#######", "#+*$  #", "#     #", "#######")
+    out2 = step(g2[None], np.array([P.RIGHT]))[0]
+    assert out2[1, 1:4].tolist() == [P.TARGET, P.AGENT_T, P.BOX]
+    # a push off the grid, free pushes, walks and wall bumps stay correct
+    off = lvl(" @$", "  .")
+    assert np.array_equal(step(off[None], np.array([P.RIGHT]))[0], off)
+    free = lvl("#######", "#@$ . #", "#     #", "#######")
+    for a in (P.RIGHT, P.DOWN, P.UP):
+        assert np.array_equal(step(free[None], np.array([a]))[0], P.transition(free, a))

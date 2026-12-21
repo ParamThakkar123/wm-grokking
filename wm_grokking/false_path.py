@@ -10,7 +10,9 @@ falls below q, so a query always gets the same answer. Kinds:
   through_wall  a move blocked by an on-grid wall: the agent walks into the wall
                 cell (the wall is gone from the imagined grid);
   stall         any move that changes the state is predicted as no change;
-  stall_push    pushes only are predicted as no change.
+  stall_push    pushes only are predicted as no change;
+  push_blocked  a push blocked by an on-grid wall or box is predicted as a push: the
+                box moves into the blocked cell (overwriting it), the agent follows.
 
 Levels are the paper's (``make_planning_set(n, seed=0)`` without the training
 layouts of ``--exclude-data``). Writes ``<out>/rows.jsonl`` (one row per kind, q,
@@ -35,13 +37,14 @@ import numpy as np
 from wm_grokking.envs import pushworld as P
 from wm_grokking.eval.planning import bfs_plan, make_planning_set
 
-KINDS = ("through_wall", "stall", "stall_push")
-WALK, PUSH, WALL, EDGE, BOX_BLOCKED, INVALID = range(6)
-CLASS_NAMES = ("walk", "push", "wall", "edge", "box_blocked", "invalid")
+KINDS = ("through_wall", "stall", "stall_push", "push_blocked")
+WALK, PUSH, WALL, EDGE, BOX_BLOCKED, INVALID, BOX_EDGE = range(7)
+CLASS_NAMES = ("walk", "push", "wall", "edge", "box_blocked", "invalid", "box_edge")
 _TARGET = {
     "through_wall": lambda c: c == WALL,
     "stall": lambda c: (c == WALK) | (c == PUSH),
     "stall_push": lambda c: c == PUSH,
+    "push_blocked": lambda c: c == BOX_BLOCKED,
 }
 DEFAULT_Q = (0, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1)
 SHORT_MAX = 7  # optimal length 4-7 vs 8-12
@@ -70,7 +73,10 @@ def transition_class(state: np.ndarray, action: np.ndarray) -> np.ndarray:
     t1, t2 = cfg[:, 2], cfg[:, 3]
     free2 = (t2 == P.FLOOR) | (t2 == P.TARGET)
     box1 = (t1 == P.BOX) | (t1 == P.BOX_T)
+    r2, c2 = r + 2 * P.DIRS[a, 0], c + 2 * P.DIRS[a, 1]
+    inside2 = (r2 >= 0) & (r2 < h) & (c2 >= 0) & (c2 < w)
     cls = np.full(len(s), BOX_BLOCKED, dtype=np.int64)
+    cls[~inside2] = BOX_EDGE
     cls[box1 & free2] = PUSH
     cls[(t1 == P.FLOOR) | (t1 == P.TARGET)] = WALK
     cls[(t1 == P.WALL) & inside] = WALL
@@ -105,6 +111,15 @@ def faulty_step(kind: str, q: float, seed: int):
                     r0, c0 = (int(v[0]) for v in P.agent_positions(s[i : i + 1]))
                     r1, c1 = r0 + int(P.DIRS[a[i], 0]), c0 + int(P.DIRS[a[i], 1])
                     out[i, r1, c1] = P.AGENT
+                    out[i, r0, c0] = P.TARGET if s[i, r0, c0] == P.AGENT_T else P.FLOOR
+            elif kind == "push_blocked":
+                for i in hit:
+                    r0, c0 = (int(v[0]) for v in P.agent_positions(s[i : i + 1]))
+                    dr, dc = int(P.DIRS[a[i], 0]), int(P.DIRS[a[i], 1])
+                    box = int(s[i, r0 + dr, c0 + dc])
+                    far = int(s[i, r0 + 2 * dr, c0 + 2 * dc])
+                    out[i, r0 + 2 * dr, c0 + 2 * dc] = P.BOX_T if far == P.BOX_T else P.BOX
+                    out[i, r0 + dr, c0 + dc] = P.AGENT_T if box == P.BOX_T else P.AGENT
                     out[i, r0, c0] = P.TARGET if s[i, r0, c0] == P.AGENT_T else P.FLOOR
             else:
                 out[hit] = s[hit]
@@ -277,8 +292,9 @@ def write_macros(summ: dict, path: Path, levels: int, seeds: list[int], max_node
     path.write_text("\n".join(lines) + "\n")
 
 
-COLOR = {"through_wall": "#d94801", "stall": "#2171b5", "stall_push": "#6a51a3"}
-LABEL = {"through_wall": "through wall", "stall": "stall (any move)", "stall_push": "stall (pushes)"}
+COLOR = {"through_wall": "#d94801", "stall": "#2171b5", "stall_push": "#6a51a3", "push_blocked": "#238b45"}
+LABEL = {"through_wall": "through wall", "stall": "stall (any move)", "stall_push": "stall (pushes)",
+         "push_blocked": "blocked push goes through"}
 
 
 def fig_false_path(summ: dict, out: Path) -> None:
@@ -287,7 +303,7 @@ def fig_false_path(summ: dict, out: Path) -> None:
     plt = _plt()
     fig, axes = plt.subplots(1, 2, figsize=(6.8, 2.4), sharey=True)
 
-    def style(ax, qs):
+    def style(ax):
         ax.set_xscale("symlog", linthresh=1e-3, linscale=0.4)
         ax.set_xticks([0, 1e-3, 1e-2, 1e-1, 1])
         ax.set_xticklabels(["0", "0.001", "0.01", "0.1", "1"])
@@ -302,18 +318,18 @@ def fig_false_path(summ: dict, out: Path) -> None:
         ax.fill_between(qs, [d["seed_range"][q][0] for q in qs], [d["seed_range"][q][1] for q in qs],
                         color=COLOR[kind], alpha=0.18, lw=0)
         ax.plot(qs, [d["predicted"][q] for q in qs], "--", color=COLOR[kind], lw=0.9)
-    style(axes[0], None)
+    style(axes[0])
     axes[0].set_ylabel("planning success")
     axes[0].set_title(r"success; dashed: mean $(1-q)^M$")
     axes[0].legend(fontsize=6.5, loc="lower left")
     d = summ.get("through_wall")
     if d:
         qs = sorted(d["success"])
-        for name, ls, lab in (("short", "-", f"optimal 4--{SHORT_MAX} moves"), ("long", "-", f"optimal {SHORT_MAX + 1}--12 moves")):
+        for name, ls, lab in (("short", "-", f"optimal 4--{SHORT_MAX} moves"), ("long", ":", f"optimal {SHORT_MAX + 1}--12 moves")):
             shade = "#fdae6b" if name == "short" else "#d94801"
-            axes[1].plot(qs, [d["by_length"][name][q] for q in qs], "o" + ls, ms=3, color=shade, label=lab)
+            axes[1].plot(qs, [d["by_length"][name][q] for q in qs], "o", ls=ls, ms=3, color=shade, label=lab)
             axes[1].plot(qs, [d["by_length_predicted"][name][q] for q in qs], "--", color=shade, lw=0.9)
-        style(axes[1], qs)
+        style(axes[1])
         axes[1].set_title("through wall, by optimal length")
         axes[1].legend(fontsize=6.5, loc="lower left")
     _save(fig, out, "fig_false_path")
@@ -353,7 +369,7 @@ def main(argv: list[str] | None = None) -> None:
     for r in have:
         done.setdefault((r["kind"], r["q"], r["seed"]), set()).add(r["level"])
     full = set(range(args.levels))
-    # q = 0 and q = 1 do not depend on the seed: run once, copy to the other seeds
+    # q = 0 and q = 1 do not depend on the seed: run and stored once (first seed)
     tasks = []
     for kind in args.kinds:
         for q in qs:
@@ -364,11 +380,9 @@ def main(argv: list[str] | None = None) -> None:
 
     def save(task, rows):
         kind, q, seed, _ = task
-        seeds = args.seeds if q in (0.0, 1.0) else [seed]
         with open(rows_path, "a") as fh:
-            for s in seeds:
-                for r in rows:
-                    fh.write(json.dumps({**r, "seed": s}) + "\n")
+            for r in rows:
+                fh.write(json.dumps({**r, "seed": seed}) + "\n")
         print(f"{kind} q={q} seed={seed}: success {np.mean([r['success'] for r in rows]):.2f}", flush=True)
 
     if args.workers <= 1:
