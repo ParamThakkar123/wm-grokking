@@ -563,8 +563,8 @@ transition of one class is predicted wrongly when a hash of (state, action, seed
 below $q$, so the same query always gets the same answer; \FPSeeds{} seeds, search
 capped at \FPMaxNodes{} nodes. \emph{Through wall}: a move blocked by a wall is
 predicted as a step into the wall cell, which disappears from the imagined grid.
-\emph{Blocked push}: a push blocked by a wall or box is predicted as a push, the box
-overwriting the blocked cell. \emph{Stall}: a move that changes the state is predicted
+\emph{Blocked push}: a push blocked by a wall is predicted as a push, the box
+overwriting the wall cell (a box pushed against a box stays correct). \emph{Stall}: a move that changes the state is predicted
 as no change (either every such move, or pushes only). Plans are executed in the real
 environment.
 
@@ -587,9 +587,8 @@ through-wall or blocked-push error never removes a real move, but a plan that us
 fails when executed; a stall error removes moves, so any plan found is real and only
 the search can fail. Through-wall success is \FPThroughWallPointZeroOne\% at $q=0.01$
 and \FPThroughWallPointOne\% at $q=0.1$, against \FPStallPointOne\% for stalling every
-move and \FPStallPushPointOne\% for stalling pushes at $q=0.1$. Blocked pushes behave
-like through-wall moves (\FPPushBlockedPointOne\% at $q=0.1$, \FPPushBlockedOne\% at
-$q=1$). At $q=1$ walking through every wall leaves \FPThroughWallOne\% of levels
+move and \FPStallPushPointOne\% for stalling pushes at $q=0.1$. Blocked pushes into a wall
+cost even less (\FPPushBlockedPointOne\% at $q=0.1$, \FPPushBlockedOne\% at $q=1$). At $q=1$ walking through every wall leaves \FPThroughWallOne\% of levels
 solved, although a plan is found for \FPThroughWallFoundOne\%; stalling any class of
 moves leaves \FPStallOne\%. The rough law success $\approx(1-q)^M$ is a lower bound
 here, since the faulty search equals the exact one whenever none of its $M$ queries
