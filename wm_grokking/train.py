@@ -221,6 +221,10 @@ def main(argv: list[str] | None = None) -> dict:
     info = load_info(args.data)
     if not (0 <= args.action_dropout <= 1 and 0 <= args.relabel <= 1):
         raise ValueError("--action-dropout and --relabel are probabilities in [0, 1]")
+    if args.action_dropout > 0 and args.model != "cnn":
+        raise ValueError("--action-dropout needs the cnn model (the transformer has no \"none\" action)")
+    if args.action_dropout > 0 and args.relabel > 0:
+        print("warning: a relabelled sample can also lose its action (random-action target, no action input)")
     if args.relabel > 0 and info.name != "pushworld":
         raise ValueError("--relabel needs Push-world data")
     train, eval_splits, replay, swaps = load_data(args)
@@ -255,6 +259,8 @@ def main(argv: list[str] | None = None) -> dict:
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda k: min(1.0, (k + 1) / max(1, args.warmup)))
     gen = torch.Generator(device=device)
     gen.manual_seed(args.seed)
+    fix_gen = torch.Generator(device=device)  # dropout/relabel draws; keeps `gen` (batches, augmentation) as without the flags
+    fix_gen.manual_seed(args.seed + 1)
 
     aug = D4(info) if args.augment else None
     n_layouts = len({G.grid_hash(x) for x in train.states[:, 0]})
@@ -272,6 +278,8 @@ def main(argv: list[str] | None = None) -> dict:
         opt.load_state_dict(ck["opt"])
         sched.load_state_dict(ck["sched"])
         gen.set_state(ck["gen"].cpu())  # map_location moved it; RNG state must be a CPU ByteTensor
+        if "fix_gen" in ck:
+            fix_gen.set_state(ck["fix_gen"].cpu())
         step = ck["step"]
         # drop rows logged after the saved state; they will be re-evaluated
         mp = out / "metrics.jsonl"
@@ -288,7 +296,7 @@ def main(argv: list[str] | None = None) -> dict:
 
     def save_last() -> None:
         torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(),
-                    "gen": gen.get_state(), "step": step, "config": config}, out / "last.pt.tmp")
+                    "gen": gen.get_state(), "fix_gen": fix_gen.get_state(), "step": step, "config": config}, out / "last.pt.tmp")
         (out / "last.pt.tmp").replace(out / "last.pt")
 
     running: dict[str, float] = {}
@@ -303,13 +311,13 @@ def main(argv: list[str] | None = None) -> dict:
         d_b = ED[ei, ti + 1] if ED is not None else None
         if args.relabel > 0:
             cur = s_b if s_b.dim() == 3 else s_b[:, -1]
-            a_b, s1_b, r_b, d_b = relabel(cur, a_b, s1_b, r_b, d_b, args.relabel, info.n_actions, gen)
+            a_b, s1_b, r_b, d_b = relabel(cur, a_b, s1_b, r_b, d_b, args.relabel, info.n_actions, fix_gen)
         if aug is not None:
             if past_b is None:
                 s_b, a_b, s1_b = aug.batch(s_b, a_b, s1_b, gen)
             else:
                 s_b, a_b, s1_b, past_b = aug.batch(s_b, a_b, s1_b, gen, past_b)
-        a_b = drop_actions(a_b, args.action_dropout, info.n_actions, gen)
+        a_b = drop_actions(a_b, args.action_dropout, info.n_actions, fix_gen)
         with torch.autocast(device.type, dtype=torch.bfloat16, enabled=use_bf16):
             o = model(s_b, a_b, past_b)
             cell = F.cross_entropy(o["logits"].float().reshape(-1, info.n_values), s1_b.reshape(-1))

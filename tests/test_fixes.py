@@ -134,6 +134,8 @@ def test_guidance_one_identity():
     p1b = M.model_predictor(Stub(), "cpu", guidance=1.0)(s, a)
     assert (p1["grid"] == p1b["grid"]).all()
     assert (p1["reward"] == p1b["reward"]).all()
+    direct = Stub()(torch.as_tensor(s), torch.as_tensor(a))["logits"].argmax(-1).to(torch.uint8).numpy()
+    assert (p1["grid"] == direct).all() and (p1b["grid"] == direct).all()
 
 
 def test_guidance_formula_exact():
@@ -158,3 +160,41 @@ def test_jobs_file():
     for j in jobs:
         assert not paper_results.NAME.match(j.name) and not axis_results.NAME.match(j.name)
         assert j.history == 4 and ("--action-dropout" in j.args) != ("--relabel" in j.args)
+
+
+def test_dropout_needs_cnn(data_dir, tmp_path):
+    with pytest.raises(ValueError, match="cnn"):
+        T.main(train_args(data_dir, tmp_path / "t", "--model", "transformer", "--action-dropout", "0.2"))
+
+
+def test_flags_do_not_shift_batch_order(data_dir, tmp_path, monkeypatch):
+    states = {}
+    real = T.build_model
+
+    def build(*a, **k):
+        m = real(*a, **k)
+        m.register_forward_pre_hook(lambda mod, args: states.setdefault(tag, []).append(args[0].clone())
+                                    if mod.training else None)
+        return m
+
+    monkeypatch.setattr(T, "build_model", build)
+    base = ["--history", "4", "--augment"]
+    for tag, extra in (("plain", []), ("flags", ["--action-dropout", "0.5", "--relabel", "0.5"])):
+        T.main(train_args(data_dir, tmp_path / tag, *base, *extra))
+    assert len(states["plain"]) == 3
+    assert all((x == y).all() for x, y in zip(states["plain"], states["flags"]))
+
+
+def test_guidance_skips_unsuited_runs(data_dir, tmp_path, capsys):
+    from wm_grokking import common_swap
+
+    runs = []
+    for name, cfg in (("nodrop", {"model": "cnn"}), ("tf", {"model": "transformer", "action_dropout": 0.2})):
+        d = tmp_path / name
+        d.mkdir()
+        (d / "config.json").write_text(json.dumps({"data": str(data_dir), "history": 1, **cfg}))
+        runs.append(str(d))
+    common_swap.main([*runs, "--sets", str(data_dir), "--guidance", "2", "--device", "cpu"])
+    out = capsys.readouterr().out
+    assert "nodrop: skipped" in out and "tf: skipped" in out
+    assert not list(tmp_path.glob("*/common_swap_g2.jsonl"))

@@ -52,8 +52,13 @@ def main(argv: list[str] | None = None) -> None:
     if len({tuple(sorted(int(x) for x in s.holdout_enc)) for s in specs.values()}) != 1:
         ap.error("the datasets hold out different configurations")
 
-    if args.guidance != 1.0 and any(c.get("model") == "dreamer3" for c in configs):
-        ap.error("--guidance needs CNN or transformer runs")
+    skipped: dict[str, str] = {}
+    if args.guidance != 1.0:
+        for r, c in zip(runs, configs):
+            if c.get("model") != "cnn":
+                skipped[r.name] = f"model {c.get('model')!r}: guidance needs a cnn run"
+            elif c.get("action_dropout", 0) == 0:
+                skipped[r.name] = "trained without --action-dropout, so it has no \"none\" action to guide with"
     fname = "common_swap.jsonl" if args.guidance == 1.0 else f"common_swap_g{args.guidance:g}.jsonl"
 
     seen: set[bytes] = set()
@@ -69,6 +74,9 @@ def main(argv: list[str] | None = None) -> None:
     swaps: dict = {}  # the same swaps for every history length; only the context differs
     device = torch.device(args.device)
     for run, c in zip(runs, configs):
+        if run.name in skipped:
+            print(f"{run.name}: skipped, {skipped[run.name]}", flush=True)
+            continue
         info = load_info(c["data"])
         h = M.Hist(c.get("history", 1), info.n_actions)
         rows = []
