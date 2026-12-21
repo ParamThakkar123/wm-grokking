@@ -331,12 +331,12 @@ to \StrongPlanHistLate\%. The lag behind held-out accuracy is just as large with
 habits, so the habit does not explain it; rare transitions such as blocked moves and
 pushes, which are learned late in every setting, are the more likely cause
 (Appendix~\ref{app:nobump}).
-To see how few wrong predictions planning can take, we plan with the exact rule made
-wrong on blocked moves into a wall, with probability $q$ per query: the success
-of breadth-first search falls from \FPThroughWallZero\% at $q=0$ to
-\FPThroughWallPointOne\% at $q=0.1$ and \FPThroughWallOne\% at $q=1$, and
-dropping pushes instead ($q=0.3$) leaves \FPStallPushPointThree\%
-(Appendix~\ref{app:falsepath}).
+Not every late-learned transition costs planning equally. With no learned model, we
+plan with the exact rule made wrong with probability $q$ per query on one class of
+transitions: stepping into a wall instead of bumping costs little
+(\FPThroughWallPointOne\% of levels solved at $q=0.1$, \FPThroughWallOne\% even at
+$q=1$), while predicting no change for pushes leaves \FPStallPushPointOne\% and for
+every move \FPStallPointOne\% at $q=0.1$ (Appendix~\ref{app:falsepath}).
 
 \begin{figure}[t]\centering
 \includegraphics[width=\linewidth]{fig_planning}
@@ -556,15 +556,17 @@ sets of the main results.}
 \label{tab:dreamer}
 \end{table}
 
-\section{Planning with a rule that is wrong on a few blocked moves}\label{app:falsepath}
+\section{Planning with the exact rule made wrong on one class of transitions}\label{app:falsepath}
 No learned model is involved here. Breadth-first search plans with the exact rule on
 the paper's \FPLevels{} new levels (without the training layouts), except that a
 transition of one class is predicted wrongly when a hash of (state, action, seed) is
 below $q$, so the same query always gets the same answer; \FPSeeds{} seeds, search
 capped at \FPMaxNodes{} nodes. \emph{Through wall}: a move blocked by a wall is
 predicted as a step into the wall cell, which disappears from the imagined grid.
-\emph{Stall}: a move that changes the state is predicted as no change (either every
-such move, or pushes only). Plans are executed in the real environment.
+\emph{Blocked push}: a push blocked by a wall or box is predicted as a push, the box
+overwriting the blocked cell. \emph{Stall}: a move that changes the state is predicted
+as no change (either every such move, or pushes only). Plans are executed in the real
+environment.
 
 \begin{figure}[t]\centering
 \includegraphics[width=\linewidth]{fig_false_path}
@@ -575,25 +577,34 @@ that the exact search makes. Right: through wall, split by optimal plan length.}
 \label{fig:falsepath}
 \end{figure}
 
-Breadth-first search returns the shortest imagined plan, so an error that adds a
-shortcut is chosen whenever it is queried at a depth before the true solution depth.
-Searching to the optimal depth takes on average \FPThroughWallQueries{} wall-blocked
-queries, \FPStallQueries{} state-changing ones and \FPStallPushQueries{} pushes
-(Figure~\ref{fig:falsepath}). A through-wall error never removes a real move, but its
-plan fails when executed; a stall error removes moves, so any plan found is real and
-only the search can fail. Through-wall success is \FPThroughWallPointZeroOne\% at
-$q=0.01$ and \FPThroughWallPointOne\% at $q=0.1$, against \FPStallPointOne\% for
-stalling every move and \FPStallPushPointOne\% for stalling pushes at $q=0.1$. At
-$q=1$ walking through every wall leaves \FPThroughWallOne\% of levels solved, and
-stalling any class leaves \FPStallOne\%. The rough law success $\approx(1-q)^M$ is a
-lower bound here, since the faulty search equals the exact one whenever none of its
-$M$ queries errs, and it is far from tight: its largest gap to the measured success
-is \FPThroughWallMaxGap{} points (through wall). Most errors change no shortest plan,
-so only a fraction of about \FPThroughWallScale{} of the queries matters (best-fit
-scale on $M$). Through-wall success is lower for levels with long optimal plans,
-where more wall queries precede the solution depth (\FPThroughWallShortPointOne\%
-for the \FPNShort{} levels with 4--7 moves against \FPThroughWallLongPointOne\% for the
-\FPNLong{} levels with 8--12 moves, at $q=0.1$).
+Breadth-first search returns the first shortest imagined plan, so an error harms it
+only when it opens an imagined path to a solved state that is no longer than the true
+one (shorter, or equally short and found first); most wall-blocked queries open no
+such path. Searching to the optimal depth takes on average \FPThroughWallQueries{}
+wall-blocked queries, \FPPushBlockedQueries{} blocked pushes, \FPStallQueries{}
+state-changing ones and \FPStallPushQueries{} pushes (Figure~\ref{fig:falsepath}). A
+through-wall or blocked-push error never removes a real move, but a plan that uses it
+fails when executed; a stall error removes moves, so any plan found is real and only
+the search can fail. Through-wall success is \FPThroughWallPointZeroOne\% at $q=0.01$
+and \FPThroughWallPointOne\% at $q=0.1$, against \FPStallPointOne\% for stalling every
+move and \FPStallPushPointOne\% for stalling pushes at $q=0.1$. Blocked pushes behave
+like through-wall moves (\FPPushBlockedPointOne\% at $q=0.1$, \FPPushBlockedOne\% at
+$q=1$). At $q=1$ walking through every wall leaves \FPThroughWallOne\% of levels
+solved, although a plan is found for \FPThroughWallFoundOne\%; stalling any class of
+moves leaves \FPStallOne\%. The rough law success $\approx(1-q)^M$ is a lower bound
+here, since the faulty search equals the exact one whenever none of its $M$ queries
+errs, and it is far from tight: its largest gap to the measured success is
+\FPThroughWallMaxGap{} points (through wall). At small $q$ success behaves as if only
+about \FPThroughWallScale{} of the $M$ queries mattered; at $q=1$ it levels off at
+\FPThroughWallOne\%, because only some levels have a wall path as short as the real
+one. Through-wall success is lower for levels with long optimal plans
+(\FPThroughWallShortPointOne\% for the \FPNShort{} levels with 4--7 moves against
+\FPThroughWallLongPointOne\% for the \FPNLong{} levels with 8--12 moves, at $q=0.1$).
+
+This does not contradict Appendix~\ref{app:nobump}. Here each wrong prediction is a
+clean, valid step on one class. Models trained without bumps are wrong on several
+blocked classes at once, and their predictions need not be valid states; we did not
+test which of these errors cause their planning failures.
 
 \section{Training and evaluation details}\label{app:details}
 Data: 2{,}500 training layouts with 4 episodes each, 256 held-out episodes on new
