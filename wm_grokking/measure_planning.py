@@ -1,6 +1,6 @@
 """Which training-time measure tracks planning success?
 
-    python -m wm_grokking.measure_planning [--runs results/runs] [--out results/paper]
+    python -m wm_grokking.measure_planning [--runs runs] [--out results/paper]
                                            [--json results/measures/measures.json]
 
 Joins, for every checkpoint in a run's ``analysis.jsonl``, planning success with the
@@ -20,8 +20,11 @@ and writes
   table_measures.tex  the same numbers as a table
   measures.json       statistics, joined rows of the runs used, and the runs left out
 
-Runs without ``analysis.jsonl`` or ``common_swap.jsonl`` (short and dense-evaluation
-runs, DreamerV3) are skipped and listed.
+Only finished runs (done.json) whose analysis.jsonl and common_swap.jsonl cover every
+checkpoint are used; the others (short and dense-evaluation runs, DreamerV3) are skipped and
+listed with the reason. Like paper_results, it reads ``runs``; the committed outputs were
+generated from the synced copy, ``--runs results/runs`` (same data on this machine).
+A missing runs directory gives a warning and macros that read '--', so the paper builds.
 """
 
 from __future__ import annotations
@@ -29,11 +32,12 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
 
-from wm_grokking.paper_results import SETS, pct
+from wm_grokking.paper_results import SETS, n_checkpoints, pct
 from wm_grokking.summarize import read_jsonl
 
 NAN = float("nan")
@@ -71,9 +75,14 @@ def _shared(row: dict | None, kind: str) -> float:
     return float(np.mean(vals)) if not any(math.isnan(v) for v in vals) else NAN
 
 
-def nearest(rows: list[dict], step: int) -> dict:
-    """The evaluation at ``step``, or the closest one (the earlier of two equally close)."""
-    return min(rows, key=lambda r: (abs(r["step"] - step), r["step"]))
+def nearest(rows: list[dict], step: int, key: str | None = None) -> dict | None:
+    """The evaluation at ``step``, or the closest one (the earlier of two equally close) that
+    has ``key``; None when it is more than 10% of the step (at least 50 steps) away."""
+    cand = [r for r in rows if key is None or r.get(key) is not None]
+    if not cand:
+        return None
+    best = min(cand, key=lambda r: (abs(r["step"] - step), r["step"]))
+    return best if abs(best["step"] - step) <= max(50, 0.1 * step) else None
 
 
 def join_run(run: Path) -> list[dict]:
@@ -85,7 +94,7 @@ def join_run(run: Path) -> list[dict]:
     rows = []
     for a in read_jsonl(run / "analysis.jsonl") if metrics else []:
         ev, sw = nearest(metrics, a["step"]), swaps.get(a["step"])
-        row = {"step": a["step"], "eval_step": ev["step"], "plan_success": _num(a, "plan_success"),
+        row = {"step": a["step"], "eval_step": ev["step"] if ev else None, "plan_success": _num(a, "plan_success"),
                "plan_success_p200": p200.get(a["step"], NAN)}
         for key in MEASURES:
             if key.startswith("shared/"):
@@ -93,23 +102,31 @@ def join_run(run: Path) -> list[dict]:
             elif key == "step":
                 row[key] = a["step"]
             elif key == "-loss_cell":
-                row[key] = -_num(ev, "loss_cell")
+                row[key] = -_num(nearest(metrics, a["step"], "loss_cell"), "loss_cell")
             else:
-                row[key] = _num(ev, key)
+                row[key] = _num(nearest(metrics, a["step"], key), key)
         rows.append(row)
     return rows
 
 
 def collect(root: Path) -> tuple[dict[str, list[dict]], list[str]]:
-    """Joined rows of every run folder under ``root``; folders without the three input
-    files (or without checkpoints) are returned in the skipped list."""
+    """Joined rows of every finished run folder under ``root`` whose analysis.jsonl and
+    common_swap.jsonl cover every checkpoint. The others are listed as "name (reason)"."""
     runs, skipped = {}, []
+    if not root.is_dir():
+        print(f"warning: no runs directory {root}", file=sys.stderr)
+        return runs, skipped
     for run in sorted(p for p in root.iterdir() if p.is_dir()):
-        rows = join_run(run) if all((run / f).exists() for f in NEED) else []
+        missing = [f for f in NEED + ("done.json",) if not (run / f).exists()]
+        if missing:
+            skipped.append(f"{run.name} (missing {', '.join(missing)})")
+            continue
+        n_ck, n_an, n_cs = n_checkpoints(run), len(read_jsonl(run / "analysis.jsonl")), len(read_jsonl(run / "common_swap.jsonl"))
+        rows = join_run(run) if n_ck == n_an == n_cs else []
         if rows:
             runs[run.name] = rows
         else:
-            skipped.append(run.name)
+            skipped.append(f"{run.name} (checkpoints {n_ck}, analysis {n_an}, common_swap {n_cs})")
     return runs, skipped
 
 
@@ -223,7 +240,7 @@ def write_json(path: Path, stats: dict, runs: dict, other: list[str], skipped: l
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--runs", default="results/runs")
+    ap.add_argument("--runs", default="runs")
     ap.add_argument("--out", default="results/paper")
     ap.add_argument("--json", default="results/measures/measures.json")
     args = ap.parse_args(argv)

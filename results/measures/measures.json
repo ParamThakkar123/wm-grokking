@@ -52,16 +52,16 @@
   "gate_tf_r0.997_b0.5_K4_n1000_wd0.1"
  ],
  "skipped": [
-  "gate_cnn_r0.5_b0.5_K4_n1000_wd0.1_dense",
-  "gate_cnn_r0.5_b1.0turn_K1_n1000_wd0.1_3k",
-  "gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_3k",
-  "gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_dense",
-  "gate_cnn_r0.997_b0.75turn_K1_n1000_wd0.1_3k",
-  "gate_dreamer3_r0.5_b0.5_K4_n1000_wd0",
-  "gate_dreamer3_r0.5_b0.5_K4_n1000_wd1",
-  "gate_dreamer3_r0.997_b0.5_K4_n1000_wd0",
-  "gate_dreamer3_r0.997_b0.5_K4_n1000_wd1",
-  "gate_tf_r0.5_b0.5_K4_n1000_wd0.1_s1"
+  "gate_cnn_r0.5_b0.5_K4_n1000_wd0.1_dense (missing analysis.jsonl, common_swap.jsonl)",
+  "gate_cnn_r0.5_b1.0turn_K1_n1000_wd0.1_3k (missing analysis.jsonl)",
+  "gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_3k (missing analysis.jsonl)",
+  "gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_dense (missing analysis.jsonl, common_swap.jsonl)",
+  "gate_cnn_r0.997_b0.75turn_K1_n1000_wd0.1_3k (missing analysis.jsonl)",
+  "gate_dreamer3_r0.5_b0.5_K4_n1000_wd0 (missing analysis.jsonl)",
+  "gate_dreamer3_r0.5_b0.5_K4_n1000_wd1 (missing analysis.jsonl)",
+  "gate_dreamer3_r0.997_b0.5_K4_n1000_wd0 (missing analysis.jsonl)",
+  "gate_dreamer3_r0.997_b0.5_K4_n1000_wd1 (missing analysis.jsonl)",
+  "gate_tf_r0.5_b0.5_K4_n1000_wd0.1_s1 (missing analysis.jsonl, common_swap.jsonl, done.json)"
  ],
  "stats": {
   "test_new/grid_acc": {

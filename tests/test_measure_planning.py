@@ -22,6 +22,8 @@ def _fake(root: Path, name: str, plan: list[float], held: float = 0.99, model: s
     run = root / name
     run.mkdir(parents=True)
     (run / "config.json").write_text(json.dumps({"model": model, "history": history}))
+    (run / "done.json").write_text("{}")
+    (run / "ckpt_steps.json").write_text(json.dumps(list(steps)))
     _write(run / "metrics.jsonl", [{"step": s, ACC: held, "loss_cell": 1.0 / (i + 1)} for i, s in enumerate(steps)])
     _write(run / "common_swap.jsonl", [
         {"step": s, f"{SHARED[0]}/blocked_acc": p + 0.05, f"{SHARED[1]}/blocked_acc": p - 0.05,
@@ -70,7 +72,51 @@ def test_missing_files_listed(tmp_path):
     (tmp_path / "notes.txt").write_text("not a run")
     runs, skipped = M.collect(tmp_path)
     assert list(runs) == ["good"]
-    assert skipped == ["empty", "no_analysis", "no_swap"]
+    assert [s.split(" (")[0] for s in skipped] == ["empty", "no_analysis", "no_swap"]
+    assert "missing common_swap.jsonl" in skipped[2]
+
+
+def test_unfinished_or_partly_analysed_runs_skipped(tmp_path):
+    _fake(tmp_path, "good", [0.1] * 6)
+    _fake(tmp_path, "unfinished", [0.1] * 6).joinpath("done.json").unlink()
+    part = _fake(tmp_path, "partial", [0.1] * 6)
+    _write(part / "analysis.jsonl", [{"step": 1000, "plan_success": 0.1}])  # 1 of 6 checkpoints
+    runs, skipped = M.collect(tmp_path)
+    assert list(runs) == ["good"]
+    assert [s.split(" (")[0] for s in skipped] == ["partial", "unfinished"]
+    assert "analysis 1" in skipped[0] and "done.json" in skipped[1]
+
+
+def test_nearest_needs_the_key_and_a_close_step():
+    rows = [{"step": 1000, "a": 1.0}, {"step": 1100}, {"step": 5000, "a": 2.0}]
+    assert M.nearest(rows, 1090)["step"] == 1100
+    assert M.nearest(rows, 1090, "a")["step"] == 1000  # skips the row without the key
+    assert M.nearest(rows, 3000) is None  # too far from any evaluation
+    assert M.nearest(rows, 1200, "a") is None  # gap 200 > 10% of 1200
+    assert M.nearest(rows, 1110, "a")["step"] == 1000  # gap 110 <= 111
+    assert M.nearest([], 100) is None
+
+
+def test_far_evaluation_gives_nan(tmp_path):
+    run = _fake(tmp_path, "r", [0.5] * 6)
+    _write(run / "metrics.jsonl", [{"step": 100, ACC: 0.9, "loss_cell": 1.0}])
+    by_step = {r["step"]: r for r in M.join_run(run)}
+    assert math.isnan(by_step[5000][ACC]) and by_step[5000]["eval_step"] is None
+    assert by_step[500][ACC] != by_step[500][ACC]  # 400 steps away from the only evaluation
+
+
+def test_missing_runs_dir_still_writes_macros(tmp_path, capsys):
+    out = tmp_path / "paper"
+    M.main(["--runs", str(tmp_path / "nope"), "--out", str(out), "--json", str(tmp_path / "m.json")])
+    assert "warning" in capsys.readouterr().err
+    assert "\\newcommand{\\MeasHeldOutRho}{--}" in (out / "measures.tex").read_text()
+    assert (tmp_path / "m.json").exists()
+
+
+def test_default_runs_dir_is_runs():
+    import inspect
+
+    assert 'default="runs"' in inspect.getsource(M.main)
 
 
 def test_join_run_values(tmp_path):
@@ -147,7 +193,7 @@ def test_cli_writes_all_outputs(tmp_path):
     assert (out / "measures.tex").read_text().startswith("% Written by python -m wm_grokking.measure_planning")
     assert "\\begin{tabular}" in (out / "table_measures.tex").read_text()
     data = json.loads(js.read_text())
-    assert data["runs"] == ["a", "b"] and data["other_runs"] == ["k1"] and data["skipped"] == ["dreamer"]
+    assert data["runs"] == ["a", "b"] and data["other_runs"] == ["k1"] and [s.split(" (")[0] for s in data["skipped"]] == ["dreamer"]
     assert data["stats"]["shared/blocked"]["pooled_rho"] == pytest.approx(1.0)
     assert data["stats"][ACC]["pooled_rho"] is None  # NaN is written as null
     assert {r["step"] for r in data["rows"]["a"]} == {500, 1000, 1500, 2000, 3000, 5000}
