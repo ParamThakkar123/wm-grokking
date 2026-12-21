@@ -249,3 +249,114 @@ def test_ksweep_jobs():
         assert "_wd0.1_ks" in j.name and "--steps" not in j.args  # default 20k steps
         assert not paper_results.NAME.match(j.name) and not axis_results.NAME.match(j.name)
     assert paper_results.NAME.match("gate_cnn_r0.5_b0.5_K2_n1000_wd0.1_s1")  # the guard matters
+
+
+# ------------------------------------------------- counterfactual contexts (review fixes)
+
+def test_free_and_bump_contexts():
+    split = corridor([[R, R, R, U, L, U]])
+    h = M.Hist(4, 4)
+    frames, _ = M.episode_contexts(split.states, split.actions, h)
+    frames = frames[[1, 2]]  # agent at (1,2), then at (1,3)
+    f, p, keep = B.free_heading_context(frames, h, seed=0)
+    assert keep.all() and f.shape == frames.shape
+    for i in range(2):
+        cur, prev, m = f[i, -1], f[i, -2], int(p[i, -1])
+        assert np.array_equal(cur, frames[i, -1]) and (p[i, :-1] == 4).all()
+        assert all(np.array_equal(f[i, j], prev) for j in range(3))
+        assert not np.array_equal(prev, cur) and np.array_equal(P.transition(prev, m), cur)
+    f, p, keep = B.bump_heading_context(frames, h, seed=0)
+    for i in range(2):
+        cur, m = frames[i, -1], int(p[i, -1])
+        assert all(np.array_equal(f[i, j], cur) for j in range(4)) and (p[i, :-1] == 4).all()
+        assert np.array_equal(P.transition(cur, m), cur)
+    # an agent walled in on every side has no free heading: dropped and counted
+    g = np.full((3, 3), P.WALL, np.uint8)
+    g[1, 1] = P.AGENT
+    f, p, keep = B.free_heading_context(np.repeat(g[None, None], 4, 1), h, seed=0)
+    assert keep.tolist() == [False]
+    # K = 1 has no heading: contexts are the real ones
+    f1, p1, keep1 = B.free_heading_context(frames[:, -1:], M.Hist(1, 4), seed=0)
+    assert np.array_equal(f1, frames[:, -1:]) and p1.shape == (2, 0) and keep1.all()
+
+
+def test_free_and_bump_metrics(habit_dir):
+    info, h, bs = setup(habit_dir, 4)
+    res = B.blocked_probe(bs, M.exact_predictor(info), h)
+    for k in ("blocked_acc_free", "blocked_acc_bump", "hb_blocked_acc_free", "hb_blocked_acc_bump"):
+        assert res[k] == 1.0, k
+    assert 0 < res["n_blocked_free"] <= res["n_blocked"] and res["n_blocked_bump"] == res["n_blocked"]
+    exact = M.exact_predictor(info)
+
+    def bump_reader(s, a, past=None):  # "nothing changes" only when the last move bumped
+        out = exact(s, a)["grid"].copy()
+        bumped = (s[:, -2] == s[:, -1]).all((1, 2)) & (past[:, -1] < info.n_actions)
+        out[bumped] = s[bumped, -1]
+        out[~bumped] = B.through(s[~bumped, -1], a[~bumped])
+        return {"grid": out}
+
+    res = B.blocked_probe(bs, bump_reader, h)
+    assert res["blocked_acc_bump"] == 1.0 and res["blocked_acc_free"] == 0.0
+    assert res["hb_blocked_acc_bump"] == 1.0 and res["hb_blocked_acc_free"] == 0.0
+    # K = 1: the counterfactual contexts are the real one
+    info, h1, bs1 = setup(habit_dir, 1)
+    r1 = B.blocked_probe(bs1, M.exact_predictor(info), h1)
+    assert r1["blocked_acc_free"] == r1["blocked_acc"] and r1["n_blocked_free"] == r1["n_blocked"]
+
+
+def test_two_blocked_moves_geometry(habit_dir):
+    info, h, bs = setup(habit_dir, 4)
+    cur = bs.swaps.frames[:, -1]
+    nb = sum((P.transition(cur, a) == cur).all((1, 2)) for a in range(4))
+    want = int((bs.swaps.blocked & (nb >= 2)).sum())
+    exact = M.exact_predictor(info)
+
+    def right_only_when_cornered(s, a, past=None):
+        g = exact(s, a)["grid"].copy()
+        last = s[:, -1]
+        few = sum((P.transition(last, k) == last).all((1, 2)) for k in range(4)) < 2
+        g[few, 0, 0] ^= 3
+        return {"grid": g}
+
+    res = B.blocked_probe(bs, right_only_when_cornered, h)
+    assert res["n_blocked_2b"] == want > 0
+    for tag in ("", "_still", "_free", "_bump"):
+        assert f"blocked_acc_2b{tag}" in res
+    assert res["blocked_acc_2b"] == 1.0 and res["blocked_acc_2b_bump"] == 1.0
+    assert res["blocked_acc"] < 1.0
+
+
+def test_select_checkpoints_nearest():
+    names = [Path(f"step_{s:08d}.pt") for s in (100, 900, 1066, 1925, 2232, 3000)]
+    assert B.select_ckpts(names, None) == names
+    got = B.select_ckpts(names, [1000, 2000, 3000])
+    assert [p.name for p in got] == ["step_00001066.pt", "step_00001925.pt", "step_00003000.pt"]
+    assert len(B.select_ckpts(names, [1000, 1100])) == 1  # same checkpoint twice: once
+
+
+def test_unreadable_checkpoints(habit_dir, tmp_path, monkeypatch):
+    run = tmp_path / "bad"
+    (run / "ckpt").mkdir(parents=True)
+    for s in (10, 20):
+        (run / "ckpt" / f"step_{s:08d}.pt").write_bytes(b"x")
+    (run / "config.json").write_text(json.dumps({"data": str(habit_dir), "history": 2}))
+    info = load_info(habit_dir)
+
+    def flaky(config, ckpt, info_, device, fail=("00000010",)):
+        if any(f in ckpt.name for f in fail):
+            raise RuntimeError("half written")
+        return M.exact_predictor(info_), int(ckpt.stem.split("_")[1])
+
+    monkeypatch.setattr(B, "_predictor", flaky)
+    B.main([str(run), "--sets", str(habit_dir), "--device", "cpu"])  # one bad checkpoint: skipped
+    assert len((run / "blocked_diag.jsonl").read_text().splitlines()) == 1
+    (run / "blocked_diag.jsonl").unlink()
+    monkeypatch.setattr(B, "_predictor", lambda *a: flaky(*a, fail=("0000",)))
+    with pytest.raises(RuntimeError):  # every checkpoint bad: not a silent empty file
+        B.main([str(run), "--sets", str(habit_dir), "--device", "cpu"])
+    assert not (run / "blocked_diag.jsonl").exists()
+
+
+def test_ksweep_header_has_turn_data_line():
+    head = (Path(__file__).resolve().parents[1] / "jobs/gpu_ksweep.jsonl").read_text().splitlines()[:4]
+    assert any("--bump-mode turn --p-bump 1.0" in x for x in head)

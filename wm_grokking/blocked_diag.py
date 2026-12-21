@@ -12,6 +12,16 @@ and with a still context (every frame = the current one, past actions none).
 ``blocked_acc_reverse`` / ``blocked_acc_turn`` split the blocked swaps by the
 swapped move relative to the previous one; ``moving_acc_still`` is the control.
 
+Two counterfactual contexts keep the real current frame but change the
+heading: ``_free`` (the last move was a free step from the previous agent cell,
+the previous frame shows it; items with no such move are dropped and counted)
+and ``_bump`` (the frame repeated, the last move a blocked one: a bump context
+as in training). ``_still`` is the episode-start context, where the collector
+never bumps, so it confounds "no heading" with "start of episode". At K = 1 the
+counterfactual contexts equal the real one. ``blocked_acc_2b`` restricts the
+blocked swaps to states with at least two blocked moves (always true of the
+heading-blocked swaps), to compare like with like.
+
 ``hb_blocked_acc`` scores swaps at steps whose heading move (a_{t-1}) is itself
 blocked, swapped for another blocked move. The collector bumps only then
 (generate.py), so a model that sees the heading can learn "heading blocked =>
@@ -28,6 +38,8 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import pickle
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -64,6 +76,66 @@ def still_context(frames: np.ndarray, h: M.Hist) -> tuple[np.ndarray, np.ndarray
     """Every frame the current one; no past actions."""
     cur = frames[:, -1]
     return np.repeat(cur[:, None], h.k, axis=1), np.full((len(cur), h.k - 1), h.none, np.int64)
+
+
+def _none_past(n: int, h: M.Hist, last: np.ndarray) -> np.ndarray:
+    p = np.full((n, h.k - 1), h.none, np.int64)
+    p[:, -1] = last
+    return p
+
+
+def free_heading_context(frames: np.ndarray, h: M.Hist, seed: int = 0):
+    """Keep the current frame; the last move is a free step into the agent's cell.
+
+    The previous frame has the agent one step back along that move (its cell
+    must be floor or target); earlier frames repeat it, earlier past actions are
+    none. Returns ``(frames, past, keep)``; items with no such move have
+    ``keep`` False (their context stays the real one). K = 1: unchanged."""
+    n = len(frames)
+    cur = frames[:, -1]
+    if h.k == 1 or n == 0:
+        return frames, np.zeros((n, h.k - 1), np.int64), np.ones(n, bool)
+    height, width = cur.shape[1:]
+    r, c = P.agent_positions(cur)
+    idx = np.arange(n)
+    prevs, valid = [], []
+    for m in range(len(P.DIRS)):
+        qr, qc = r - P.DIRS[m, 0], c - P.DIRS[m, 1]
+        inside = (qr >= 0) & (qr < height) & (qc >= 0) & (qc < width)
+        qr, qc = np.clip(qr, 0, height - 1), np.clip(qc, 0, width - 1)
+        there = cur[idx, qr, qc]
+        ok = inside & ((there == P.FLOOR) | (there == P.TARGET))
+        pv = cur.copy()
+        pv[idx, r, c] = np.where(cur[idx, r, c] == P.AGENT_T, P.TARGET, P.FLOOR)
+        pv[idx, qr, qc] = np.where(there == P.TARGET, P.AGENT_T, P.AGENT)
+        ok &= (P.transition(pv, m) == cur).all((1, 2))
+        prevs.append(pv)
+        valid.append(ok)
+    valid = np.stack(valid)
+    pick = np.where(valid, np.random.default_rng(seed).random(valid.shape), -1.0).argmax(0)
+    keep = valid.any(0)
+    prev = np.stack(prevs)[pick, idx]
+    f = frames.copy()
+    f[keep, :-1] = prev[keep][:, None]
+    p = _none_past(n, h, pick)
+    p[~keep] = h.none
+    return np.where(keep[:, None, None, None], f, frames), p, keep
+
+
+def bump_heading_context(frames: np.ndarray, h: M.Hist, seed: int = 0):
+    """Current frame repeated, the last move a blocked one (a bump). Items whose
+    state has no blocked move are dropped. K = 1: unchanged."""
+    n = len(frames)
+    cur = frames[:, -1]
+    if h.k == 1 or n == 0:
+        return frames, np.zeros((n, h.k - 1), np.int64), np.ones(n, bool)
+    blocked = np.stack([(P.transition(cur, m) == cur).all((1, 2)) for m in range(len(P.DIRS))])
+    pick = np.where(blocked, np.random.default_rng(seed).random(blocked.shape), -1.0).argmax(0)
+    keep = blocked.any(0)
+    f = np.repeat(cur[:, None], h.k, axis=1)
+    p = _none_past(n, h, pick)
+    p[~keep] = h.none
+    return np.where(keep[:, None, None, None], f, frames), p, keep
 
 
 @dataclass
@@ -136,6 +208,19 @@ def _mean(x: np.ndarray) -> float:
     return float(x.mean()) if x.size else float("nan")
 
 
+def _n_blocked_moves(cur: np.ndarray) -> np.ndarray:
+    return sum((P.transition(cur, m) == cur).all((1, 2)) for m in range(len(P.DIRS)))
+
+
+def _contexts(frames: np.ndarray, past: np.ndarray, h: M.Hist) -> list[tuple[str, np.ndarray, np.ndarray, np.ndarray]]:
+    """(tag, frames, past, keep) for the real context and the three counterfactual ones."""
+    ones = np.ones(len(frames), bool)
+    sf, sp = still_context(frames, h)
+    ff, fp, fk = free_heading_context(frames, h)
+    bf, bp, bk = bump_heading_context(frames, h)
+    return [("", frames, past, ones), ("_still", sf, sp, ones), ("_free", ff, fp, fk), ("_bump", bf, bp, bk)]
+
+
 def blocked_probe(bs: BlockedSets, predict: M.Predictor, h: M.Hist) -> dict[str, float]:
     ss, hb = bs.swaps, bs.hb
     b = ss.blocked if ss.blocked is not None else np.zeros(0, bool)
@@ -144,10 +229,11 @@ def blocked_probe(bs: BlockedSets, predict: M.Predictor, h: M.Hist) -> dict[str,
     thru = through(cur, ss.action) if len(cur) else cur
     dot = (P.DIRS[bs.prev] * P.DIRS[ss.action]).sum(1) if len(cur) else np.zeros(0, int)
     rev, turn = b & (dot == -1), b & (dot == 0)
-    out["n_reverse"], out["n_turn"] = int(rev.sum()), int(turn.sum())
-    for tag, still in (("", False), ("_still", True)):
+    two = b & ((_n_blocked_moves(cur) >= 2) if len(cur) else b)
+    out["n_reverse"], out["n_turn"], out["n_blocked_2b"] = int(rev.sum()), int(turn.sum()), int(two.sum())
+    ctx_s, ctx_h = _contexts(ss.frames, ss.past, h), _contexts(hb.frames, hb.past, h)
+    for (tag, f, p, keep), (_, hf, hp, hkeep) in zip(ctx_s, ctx_h):
         if len(cur):
-            f, p = still_context(ss.frames, h) if still else (ss.frames, ss.past)
             pred = M.call(predict, f, ss.action, p, h)["grid"]
             acc = _same(pred, ss.truth)
             hab = _same(pred, ss.habit) & ~acc
@@ -155,18 +241,24 @@ def blocked_probe(bs: BlockedSets, predict: M.Predictor, h: M.Hist) -> dict[str,
             oth = ~(acc | hab | thr)
         else:
             acc = hab = thr = oth = np.zeros(0, bool)
-        for name, v in (("acc", acc), ("habit", hab), ("through", thr), ("other", oth)):
-            out[f"blocked_{name}{tag}"] = _mean(v[b])
-        if not still:
-            out["blocked_acc_reverse"], out["blocked_acc_turn"] = _mean(acc[rev]), _mean(acc[turn])
+        if tag in ("", "_still"):
+            for name, v in (("acc", acc), ("habit", hab), ("through", thr), ("other", oth)):
+                out[f"blocked_{name}{tag}"] = _mean(v[b])
         else:
+            out[f"blocked_acc{tag}"] = _mean(acc[b & keep])
+            out[f"n_blocked{tag}"] = int((b & keep).sum())
+        out[f"blocked_acc_2b{tag}"] = _mean(acc[two & keep])
+        if tag == "":
+            out["blocked_acc_reverse"], out["blocked_acc_turn"] = _mean(acc[rev]), _mean(acc[turn])
+        elif tag == "_still":
             out["moving_acc_still"] = _mean(acc[~b])
         if len(hb.action):
-            f, p = still_context(hb.frames, h) if still else (hb.frames, hb.past)
-            ok = _same(M.call(predict, f, hb.action, p, h)["grid"], hb.truth)
+            ok = _same(M.call(predict, hf, hb.action, hp, h)["grid"], hb.truth)
         else:
             ok = np.zeros(0, bool)
-        out[f"hb_blocked_acc{tag}"] = _mean(ok)
+        out[f"hb_blocked_acc{tag}"] = _mean(ok[hkeep])
+        if tag in ("_free", "_bump"):
+            out[f"n_hb{tag}"] = int(hkeep.sum())
     return out
 
 
@@ -195,12 +287,23 @@ def _predictor(config: dict, ckpt: Path, info, device):
     return M.model_predictor(model, device), step
 
 
+def select_ckpts(paths: list[Path], steps: list[int] | None) -> list[Path]:
+    """All checkpoints, or for each requested step the nearest existing one (once each)."""
+    paths = sorted(paths)
+    if not steps:
+        return paths
+    at = {int(re.search(r"step_(\d+)", p.name)[1]): p for p in paths}
+    picked = {min(at, key=lambda s: abs(s - want)) for want in steps}
+    return [at[s] for s in sorted(picked)]
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("runs", nargs="*")
     ap.add_argument("--sets", nargs="+", help="Push-world datasets whose test_new gives the swaps")
     ap.add_argument("--max-items", type=int, default=2048, help="swaps per set")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    ap.add_argument("--steps", nargs="+", type=int, help="score the checkpoints nearest these steps (default: all)")
     ap.add_argument("--audit", nargs="+", metavar="DATA", help="audit the train split of these datasets")
     ap.add_argument("--audit-out", default="results/blocked_audit.json")
     args = ap.parse_args(argv)
@@ -252,11 +355,12 @@ def main(argv: list[str] | None = None) -> None:
     for run, c in zip(runs, configs):
         info = load_info(c["data"])
         h = M.Hist(c.get("history", 1), info.n_actions)
-        rows = []
-        for ckpt in sorted((run / "ckpt").glob("step_*.pt")):
+        rows, err = [], None
+        for ckpt in select_ckpts(list((run / "ckpt").glob("step_*.pt")), args.steps):
             try:
                 pred, step = _predictor(c, ckpt, info, device)
-            except (RuntimeError, EOFError, OSError) as e:  # a checkpoint still being written
+            except (RuntimeError, EOFError, OSError, pickle.UnpicklingError) as e:  # still being written
+                err = e
                 print(f"{run.name}: {ckpt.name} unreadable ({e.__class__.__name__}), skipped", flush=True)
                 continue
             row: dict = {"step": step}
@@ -265,6 +369,8 @@ def main(argv: list[str] | None = None) -> None:
                     sets[d, h.k] = make_blocked_sets(sp, specs[d], h, info.n_actions, max_items=args.max_items)
                 row |= {f"{Path(d).name}/{k}": v for k, v in blocked_probe(sets[d, h.k], pred, h).items()}
             rows.append(row)
+        if not rows and err is not None:
+            raise err
         (run / "blocked_diag.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
         print(f"{run.name}: {len(rows)} checkpoints", flush=True)
 
