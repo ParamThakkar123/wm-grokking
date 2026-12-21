@@ -98,8 +98,6 @@ def test_cache():
     second = D.audit(step, ps)
     assert n > 0 and len(seen) == n and max(seen.values()) == 1
     assert json.dumps(first) == json.dumps(second)
-    D.diagnose(step, ps)
-    assert max(seen.values()) == 1
     g = ps.levels[:1]
     both = step(np.concatenate([g, g]), np.array([1, 1]))  # duplicates within a batch
     assert np.array_equal(both, P.transition(np.concatenate([g, g]), np.array([1, 1])))
@@ -123,6 +121,53 @@ def test_oracle_step_empty_and_invalid():
     assert np.array_equal(D.oracle_step(model, {"invalid"})(bad, np.array([0])), bad)
     with pytest.raises(ValueError):
         D.oracle_step(model, {"teleport"})
+
+
+def test_path_exploit_per_class():
+    """Plan transitions scored per class; the failed-plan ratio stops at the first error."""
+    ps = PL.make_planning_set(5, seed=0)
+    r = D.audit(through_wall, ps)
+    assert r["path_blocked_wall/n"] > 0 and r["path_blocked_wall/err"] == 1.0
+    assert r["path_walk/n"] > 0 and r["path_walk/err"] == 0
+    assert r["exploit_blocked_wall"] == pytest.approx(1.0 / r["q_blocked_wall/err"])
+    assert np.isnan(r["exploit_walk"])  # no query errors to compare with
+    overall = sum(r[f"q_{c}/err"] * r[f"q_{c}/n"] for c in TR.CLASSES if r[f"q_{c}/n"]) / r["n_queries"]
+    # the one failed level walks into a wall on its first move
+    assert r["n_failed"] == 1 and r["exploit_ratio_failed"] == pytest.approx(1.0 / overall)
+    path_err = sum(r[f"path_{c}/err"] * r[f"path_{c}/n"] for c in TR.CLASSES if r[f"path_{c}/n"])
+    path_n = sum(r[f"path_{c}/n"] for c in TR.CLASSES)
+    assert r["exploit_ratio"] == pytest.approx(path_err / path_n / overall)
+
+
+def test_diagnose_clears_cache_per_level():
+    seen = Counter()
+    sizes = []
+
+    def counting(s, a):
+        for x, y in zip(s, a):
+            seen[x.tobytes(), int(y)] += 1
+        sizes.append(len(step.cache))
+        return P.transition(s, a)
+
+    step = D.CachedStep(counting)
+    ps = PL.make_planning_set(3, seed=0)
+    r = D.diagnose(step, ps)
+    assert not step.cache and max(seen.values()) == 1
+    assert max(sizes) < len(seen)  # never holds every level's queries at once
+    assert json.dumps(r) == json.dumps(D.diagnose(PL.exact_step, ps))
+
+
+def test_still_context_docstring():
+    assert "still-context" in D.__doc__ and "plan_history" in D.__doc__
+    assert "convention" in D.__doc__
+
+
+def test_plan_diag_all_script():
+    from pathlib import Path
+    text = (Path(__file__).parents[1] / "scripts" / "plan_diag_all.sh").read_text()
+    assert "EVERY=${EVERY:-3}" in text and "--every $EVERY" in text
+    assert "exit 1" not in text.split("mkdir -p logs", 1)[1] and "continue" in text
+    assert text.splitlines()[1].startswith("# Time one checkpoint")
 
 
 @pytest.fixture(scope="module")
