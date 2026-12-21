@@ -1,0 +1,34 @@
+{
+ "push_r0.5_b0.5": {
+  "n_transitions": 320000,
+  "n_blocked": 34923,
+  "n_blocked_known": 34923,
+  "blocked_share": 0.109134375,
+  "blocked_heading_blocked": 1.0,
+  "blocked_repeat": 1.0
+ },
+ "push_r0.997_b0.5": {
+  "n_transitions": 320000,
+  "n_blocked": 33601,
+  "n_blocked_known": 33601,
+  "blocked_share": 0.105003125,
+  "blocked_heading_blocked": 1.0,
+  "blocked_repeat": 1.0
+ },
+ "push_r0.5_b1.0_turn": {
+  "n_transitions": 320000,
+  "n_blocked": 32412,
+  "n_blocked_known": 32412,
+  "blocked_share": 0.1012875,
+  "blocked_heading_blocked": 1.0,
+  "blocked_repeat": 0.0
+ },
+ "push_r0.997_b0.75_turn": {
+  "n_transitions": 320000,
+  "n_blocked": 34366,
+  "n_blocked_known": 34366,
+  "blocked_share": 0.10739375,
+  "blocked_heading_blocked": 1.0,
+  "blocked_repeat": 0.0
+ }
+}
