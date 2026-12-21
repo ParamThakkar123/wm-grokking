@@ -11,8 +11,9 @@ falls below q, so a query always gets the same answer. Kinds:
                 cell (the wall is gone from the imagined grid);
   stall         any move that changes the state is predicted as no change;
   stall_push    pushes only are predicted as no change;
-  push_blocked  a push blocked by an on-grid wall or box is predicted as a push: the
-                box moves into the blocked cell (overwriting it), the agent follows.
+  push_blocked  a push blocked by an on-grid wall is predicted as a push: the
+                box moves into the wall cell (overwriting it), the agent follows.
+                A box pushed against a box stays correct (no box is lost).
 
 Levels are the paper's (``make_planning_set(n, seed=0)`` without the training
 layouts of ``--exclude-data``). Writes ``<out>/rows.jsonl`` (one row per kind, q,
@@ -38,13 +39,13 @@ from wm_grokking.envs import pushworld as P
 from wm_grokking.eval.planning import bfs_plan, make_planning_set
 
 KINDS = ("through_wall", "stall", "stall_push", "push_blocked")
-WALK, PUSH, WALL, EDGE, BOX_BLOCKED, INVALID, BOX_EDGE = range(7)
-CLASS_NAMES = ("walk", "push", "wall", "edge", "box_blocked", "invalid", "box_edge")
+WALK, PUSH, WALL, EDGE, BOX_BLOCKED, INVALID, BOX_EDGE, BOX_WALL = range(8)
+CLASS_NAMES = ("walk", "push", "wall", "edge", "box_blocked", "invalid", "box_edge", "box_wall")
 _TARGET = {
     "through_wall": lambda c: c == WALL,
     "stall": lambda c: (c == WALK) | (c == PUSH),
     "stall_push": lambda c: c == PUSH,
-    "push_blocked": lambda c: c == BOX_BLOCKED,
+    "push_blocked": lambda c: c == BOX_WALL,
 }
 DEFAULT_Q = (0, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1)
 SHORT_MAX = 7  # optimal length 4-7 vs 8-12
@@ -76,6 +77,7 @@ def transition_class(state: np.ndarray, action: np.ndarray) -> np.ndarray:
     r2, c2 = r + 2 * P.DIRS[a, 0], c + 2 * P.DIRS[a, 1]
     inside2 = (r2 >= 0) & (r2 < h) & (c2 >= 0) & (c2 < w)
     cls = np.full(len(s), BOX_BLOCKED, dtype=np.int64)
+    cls[box1 & (t2 == P.WALL) & inside2] = BOX_WALL
     cls[~inside2] = BOX_EDGE
     cls[box1 & free2] = PUSH
     cls[(t1 == P.FLOOR) | (t1 == P.TARGET)] = WALK
@@ -117,8 +119,7 @@ def faulty_step(kind: str, q: float, seed: int):
                     r0, c0 = (int(v[0]) for v in P.agent_positions(s[i : i + 1]))
                     dr, dc = int(P.DIRS[a[i], 0]), int(P.DIRS[a[i], 1])
                     box = int(s[i, r0 + dr, c0 + dc])
-                    far = int(s[i, r0 + 2 * dr, c0 + 2 * dc])
-                    out[i, r0 + 2 * dr, c0 + 2 * dc] = P.BOX_T if far == P.BOX_T else P.BOX
+                    out[i, r0 + 2 * dr, c0 + 2 * dc] = P.BOX
                     out[i, r0 + dr, c0 + dc] = P.AGENT_T if box == P.BOX_T else P.AGENT
                     out[i, r0, c0] = P.TARGET if s[i, r0, c0] == P.AGENT_T else P.FLOOR
             else:
@@ -339,6 +340,23 @@ def fig_false_path(summ: dict, out: Path) -> None:
 # --------------------------------------------------------------------------
 
 
+PLANNING_SET = {"seed": 0}  # other make_planning_set parameters are its defaults
+
+
+def check_meta(out: Path, meta: dict, fresh: bool) -> None:
+    """Rows are only valid for the settings that made them: record these in
+    meta.json and refuse a rerun with different ones unless ``fresh``."""
+    path, rows = out / "meta.json", out / "rows.jsonl"
+    if fresh:
+        rows.unlink(missing_ok=True)
+        path.unlink(missing_ok=True)
+    if rows.exists() and rows.stat().st_size:
+        old = json.loads(path.read_text()) if path.exists() else None
+        if old != meta:
+            raise SystemExit(f"{rows} was made with settings {old}, not {meta}; rerun with --fresh to discard it")
+    path.write_text(json.dumps(meta, indent=1) + "\n")
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--levels", type=int, default=200)
@@ -350,6 +368,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out", default="results/false_path")
     ap.add_argument("--paper", default="results/paper")
+    ap.add_argument("--fresh", action="store_true", help="discard rows made with other settings")
     args = ap.parse_args(argv)
     out, paper = Path(args.out), Path(args.paper)
     out.mkdir(parents=True, exist_ok=True)
@@ -360,10 +379,12 @@ def main(argv: list[str] | None = None) -> None:
         from wm_grokking.data.dataset import load_split
 
         walls = {(st[0] == P.WALL).tobytes() for st in load_split(args.exclude_data, "train").states}
-    ps = make_planning_set(args.levels, seed=0, exclude_layouts=walls)
+    ps = make_planning_set(args.levels, **PLANNING_SET, exclude_layouts=walls)
 
     qs = sorted({float(q) for q in args.q} | {0.0})  # q = 0 gives M
     rows_path = out / "rows.jsonl"
+    check_meta(out, {"levels": args.levels, "exclude_data": args.exclude_data, "max_nodes": args.max_nodes,
+                     "planning_set": PLANNING_SET}, args.fresh)
     have = _dedupe(read_rows(rows_path))
     done = {}
     for r in have:

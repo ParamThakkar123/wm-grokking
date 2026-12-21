@@ -222,13 +222,37 @@ def test_push_blocked_shape():
     want = g.copy()
     want[1, 1], want[1, 2], want[1, 3] = P.FLOOR, P.AGENT, P.BOX
     assert np.array_equal(out, want) and (out != g).sum() == 3
-    # box against a box, agent on a target, near box on a target
-    g2 = lvl("#######", "#+*$  #", "#     #", "#######")
+    # agent on a target, box on a target: both keep their targets
+    g2 = lvl("#######", "#+*#  #", "#$    #", "#######")
     out2 = step(g2[None], np.array([P.RIGHT]))[0]
     assert out2[1, 1:4].tolist() == [P.TARGET, P.AGENT_T, P.BOX]
-    # a push off the grid, free pushes, walks and wall bumps stay correct
+    # box against a box (no box may be lost), off-grid pushes, free pushes, walks, bumps
+    two = lvl("#######", "#@$$. #", "#.    #", "#######")
+    assert np.array_equal(step(two[None], np.array([P.RIGHT]))[0], two)
     off = lvl(" @$", "  .")
     assert np.array_equal(step(off[None], np.array([P.RIGHT]))[0], off)
     free = lvl("#######", "#@$ . #", "#     #", "#######")
     for a in (P.RIGHT, P.DOWN, P.UP):
         assert np.array_equal(step(free[None], np.array([a]))[0], P.transition(free, a))
+
+
+def test_push_blocked_keeps_the_box_count():
+    s, a = all_queries(random_states(n_layouts=60))
+    out = FP.faulty_step("push_blocked", 1.0, 0)(s, a)
+    boxes = lambda x: ((x == P.BOX) | (x == P.BOX_T)).sum((1, 2))
+    assert np.array_equal(boxes(out), boxes(s))
+
+
+def test_rows_are_tied_to_their_settings(tmp_path):
+    out, paper = tmp_path / "fp", tmp_path / "paper"
+    argv = ["--levels", "2", "--q", "0", "--seeds", "0", "--workers", "1", "--kinds", "stall",
+            "--out", str(out), "--paper", str(paper)]
+    FP.main(argv)
+    assert json.loads((out / "meta.json").read_text())["max_nodes"] == 50_000
+    FP.main(argv)  # same settings: fine
+    with pytest.raises(SystemExit, match="--fresh"):
+        FP.main(argv + ["--max-nodes", "1000"])
+    assert len((out / "rows.jsonl").read_text().splitlines()) == 2
+    FP.main(argv + ["--max-nodes", "1000", "--fresh"])
+    assert json.loads((out / "meta.json").read_text())["max_nodes"] == 1000
+    assert len((out / "rows.jsonl").read_text().splitlines()) == 2
