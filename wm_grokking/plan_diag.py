@@ -48,7 +48,8 @@ def main(argv: list[str] | None = None) -> None:
         cfg_path = run / "config.json"
         config = json.loads(cfg_path.read_text()) if cfg_path.exists() else {}
         ckpts = sorted((run / "ckpt").glob("step_*.pt"))
-        if config.get("env") not in (None, "pushworld") or config.get("model") == "dreamer3" or not ckpts:
+        if ("data" not in config or config.get("env") not in (None, "pushworld")
+                or config.get("model") == "dreamer3" or not ckpts):
             skipped.append(run.name)
             continue
         info = load_info(config["data"])

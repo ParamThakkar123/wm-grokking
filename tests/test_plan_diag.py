@@ -199,3 +199,15 @@ def test_cli(k4_run):
     CLI.main([str(out), "--planning", "2", "--steps", f"{steps[-1]}:", "--device", "cpu"])
     rows = [json.loads(x) for x in (out / "plan_diag.jsonl").read_text().splitlines()]
     assert [r["step"] for r in rows] == [steps[-1]]
+
+
+def test_cli_skips_run_without_config(k4_run, tmp_path, capsys):
+    bare = tmp_path / "bare_run"
+    (bare / "ckpt").mkdir(parents=True)
+    (bare / "ckpt" / "step_00000010.pt").write_bytes(b"")
+    steps = sorted(torch.load(p, weights_only=False)["step"] for p in (k4_run / "ckpt").glob("step_*.pt"))
+    CLI.main([str(bare), str(k4_run), "--planning", "2", "--steps", f"{steps[-1]}:", "--tag", "bare",
+              "--device", "cpu"])
+    assert "bare_run" in capsys.readouterr().out.split("skipped", 1)[1]
+    rows = [json.loads(x) for x in (k4_run / "plan_diag_bare.jsonl").read_text().splitlines()]
+    assert [r["step"] for r in rows] == [steps[-1]]  # later runs still processed
