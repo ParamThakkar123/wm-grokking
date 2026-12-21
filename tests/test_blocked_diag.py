@@ -265,11 +265,14 @@ def test_free_and_bump_contexts():
         assert np.array_equal(cur, frames[i, -1]) and (p[i, :-1] == 4).all()
         assert all(np.array_equal(f[i, j], prev) for j in range(3))
         assert not np.array_equal(prev, cur) and np.array_equal(P.transition(prev, m), cur)
-    f, p, keep = B.bump_heading_context(frames, h, seed=0)
+    frames, past = M.episode_contexts(split.states, split.actions, h)
+    frames, past = frames[[2, 3]], past[[2, 3]]  # steps 2 and 3: real older frames and actions
+    f, p, keep = B.bump_heading_context(frames, past, h, seed=0)
     for i in range(2):
         cur, m = frames[i, -1], int(p[i, -1])
-        assert all(np.array_equal(f[i, j], cur) for j in range(4)) and (p[i, :-1] == 4).all()
-        assert np.array_equal(P.transition(cur, m), cur)
+        assert np.array_equal(f[i, -1], cur) and np.array_equal(P.transition(cur, m), cur)
+        assert np.array_equal(f[i, :-1], frames[i, 1:])  # real history, oldest dropped
+        assert np.array_equal(p[i, :-1], past[i, 1:])
     # an agent walled in on every side has no free heading: dropped and counted
     g = np.full((3, 3), P.WALL, np.uint8)
     g[1, 1] = P.AGENT
@@ -351,10 +354,18 @@ def test_unreadable_checkpoints(habit_dir, tmp_path, monkeypatch):
     B.main([str(run), "--sets", str(habit_dir), "--device", "cpu"])  # one bad checkpoint: skipped
     assert len((run / "blocked_diag.jsonl").read_text().splitlines()) == 1
     (run / "blocked_diag.jsonl").unlink()
-    monkeypatch.setattr(B, "_predictor", lambda *a: flaky(*a, fail=("0000",)))
-    with pytest.raises(RuntimeError):  # every checkpoint bad: not a silent empty file
-        B.main([str(run), "--sets", str(habit_dir), "--device", "cpu"])
+    # every checkpoint of one run bad: that run is skipped and listed, the others are still scored,
+    # and the exit status is non-zero
+    good = tmp_path / "good"
+    (good / "ckpt").mkdir(parents=True)
+    (good / "ckpt" / "step_00000030.pt").write_bytes(b"x")
+    (good / "config.json").write_text(json.dumps({"data": str(habit_dir), "history": 2}))
+    monkeypatch.setattr(B, "_predictor", lambda c, ck, *a: flaky(c, ck, *a, fail=("00000010", "00000020")))
+    with pytest.raises(SystemExit) as e:
+        B.main([str(run), str(good), "--sets", str(habit_dir), "--device", "cpu"])
+    assert e.value.code != 0
     assert not (run / "blocked_diag.jsonl").exists()
+    assert len((good / "blocked_diag.jsonl").read_text().splitlines()) == 1
 
 
 def test_ksweep_header_has_turn_data_line():

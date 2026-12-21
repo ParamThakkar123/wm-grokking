@@ -15,8 +15,8 @@ swapped move relative to the previous one; ``moving_acc_still`` is the control.
 Two counterfactual contexts keep the real current frame but change the
 heading: ``_free`` (the last move was a free step from the previous agent cell,
 the previous frame shows it; items with no such move are dropped and counted)
-and ``_bump`` (the frame repeated, the last move a blocked one: a bump context
-as in training). ``_still`` is the episode-start context, where the collector
+and ``_bump`` (the real context followed by a bump: the older real frames and
+actions, then the current frame again with a blocked move as the last action). ``_still`` is the episode-start context, where the collector
 never bumps, so it confounds "no heading" with "start of episode". At K = 1 the
 counterfactual contexts equal the real one. ``blocked_acc_2b`` restricts the
 blocked swaps to states with at least two blocked moves (always true of the
@@ -122,9 +122,11 @@ def free_heading_context(frames: np.ndarray, h: M.Hist, seed: int = 0):
     return np.where(keep[:, None, None, None], f, frames), p, keep
 
 
-def bump_heading_context(frames: np.ndarray, h: M.Hist, seed: int = 0):
-    """Current frame repeated, the last move a blocked one (a bump). Items whose
-    state has no blocked move are dropped. K = 1: unchanged."""
+def bump_heading_context(frames: np.ndarray, past: np.ndarray, h: M.Hist, seed: int = 0):
+    """The real context followed by a bump: the real older frames and actions are
+    kept (oldest dropped), then the current frame again with a blocked move as
+    the last action, as after a bump in training. Items whose state has no
+    blocked move are dropped. K = 1: unchanged."""
     n = len(frames)
     cur = frames[:, -1]
     if h.k == 1 or n == 0:
@@ -132,10 +134,9 @@ def bump_heading_context(frames: np.ndarray, h: M.Hist, seed: int = 0):
     blocked = np.stack([(P.transition(cur, m) == cur).all((1, 2)) for m in range(len(P.DIRS))])
     pick = np.where(blocked, np.random.default_rng(seed).random(blocked.shape), -1.0).argmax(0)
     keep = blocked.any(0)
-    f = np.repeat(cur[:, None], h.k, axis=1)
-    p = _none_past(n, h, pick)
-    p[~keep] = h.none
-    return np.where(keep[:, None, None, None], f, frames), p, keep
+    f = np.concatenate([frames[:, 1:], cur[:, None]], axis=1)
+    p = np.concatenate([past[:, 1:], pick[:, None]], axis=1).astype(np.int64)
+    return np.where(keep[:, None, None, None], f, frames), np.where(keep[:, None], p, past), keep
 
 
 @dataclass
@@ -217,7 +218,7 @@ def _contexts(frames: np.ndarray, past: np.ndarray, h: M.Hist) -> list[tuple[str
     ones = np.ones(len(frames), bool)
     sf, sp = still_context(frames, h)
     ff, fp, fk = free_heading_context(frames, h)
-    bf, bp, bk = bump_heading_context(frames, h)
+    bf, bp, bk = bump_heading_context(frames, past, h)
     return [("", frames, past, ones), ("_still", sf, sp, ones), ("_free", ff, fp, fk), ("_bump", bf, bp, bk)]
 
 
@@ -351,6 +352,7 @@ def main(argv: list[str] | None = None) -> None:
         tests[d] = sp.take([i for i, k in enumerate(wall_keys(sp)) if k not in seen])
 
     sets: dict = {}
+    failed: list[str] = []
     device = torch.device(args.device)
     for run, c in zip(runs, configs):
         info = load_info(c["data"])
@@ -370,9 +372,13 @@ def main(argv: list[str] | None = None) -> None:
                 row |= {f"{Path(d).name}/{k}": v for k, v in blocked_probe(sets[d, h.k], pred, h).items()}
             rows.append(row)
         if not rows and err is not None:
-            raise err
+            print(f"{run.name}: every checkpoint unreadable ({err.__class__.__name__}), run skipped", flush=True)
+            failed.append(run.name)
+            continue
         (run / "blocked_diag.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
         print(f"{run.name}: {len(rows)} checkpoints", flush=True)
+    if failed:
+        raise SystemExit(f"unreadable runs: {', '.join(failed)}")
 
 
 if __name__ == "__main__":
