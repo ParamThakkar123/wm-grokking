@@ -1,2 +1,0 @@
-{"name": "gate_cnn_r0.5_b0.26side_K4_n1000_wd0.1_3k", "data": "data/habit/push_r0.5_b0.26_side", "history": 4, "seed": 0, "planning": 0, "args": ["--steps", "3000", "--evals-per-decade", "10"]}
-{"name": "gate_cnn_r0.5_b0.26side_K1_n1000_wd0.1_3k", "data": "data/habit/push_r0.5_b0.26_side", "history": 1, "seed": 0, "planning": 0, "args": ["--steps", "3000", "--evals-per-decade", "10"]}
