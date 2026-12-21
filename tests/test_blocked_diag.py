@@ -1,0 +1,251 @@
+"""Blocked-move diagnostics: habit/through split, still contexts, heading-blocked swaps, audit."""
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from wm_grokking import axis_results, paper_results, runq
+from wm_grokking import blocked_diag as B
+from wm_grokking import common_swap
+from wm_grokking import train as T
+from wm_grokking.data import generate as G
+from wm_grokking.data.dataset import Split, load_info, load_split, read_manifest
+from wm_grokking.envs import pushworld as P
+from wm_grokking.eval import metrics as M
+
+SMALL = G.SplitSizes(n_train_layouts=12, seqs_per_layout=2, n_test_same=6,
+                     n_test_new_layouts=6, n_replay=2)
+TURN_DATA = Path(__file__).resolve().parents[1] / "data/habit/push_r0.5_b1.0_turn"
+
+
+@pytest.fixture(scope="module")
+def habit_dir(tmp_path_factory):
+    spec = G.PushSpec(policy="habit", p_repeat=0.97, p_bump=0.5, probe_per_config=3)
+    out = tmp_path_factory.mktemp("habit")
+    G.write_splits(spec, G.build_splits(spec, SMALL, seed=0), out)
+    return out
+
+
+def setup(habit_dir, k):
+    info = load_info(habit_dir)
+    spec = G.spec_from_manifest(read_manifest(habit_dir))
+    h = M.Hist(k, info.n_actions)
+    bs = B.make_blocked_sets(load_split(habit_dir, "test_new"), spec, h, info.n_actions)
+    return info, h, bs
+
+
+def habit_predictor(info):
+    exact = M.exact_predictor(info)
+
+    def predict(s, a, past=None):
+        prev = a if past is None else np.where(past[:, -1] >= info.n_actions, a, past[:, -1])
+        return exact(s, prev)
+
+    return predict
+
+
+def through_predictor(s, a, past=None):
+    return {"grid": B.through(s[:, -1] if s.ndim == 4 else s, a)}
+
+
+def corridor(action_lists):
+    """Episodes in a 1x3 corridor (3x5 grid, wall border), agent starting at its left end."""
+    g = np.full((3, 5), P.WALL, np.uint8)
+    g[1, 1:4] = P.FLOOR
+    g[1, 1] = P.AGENT
+    states, acts = [], []
+    for al in action_lists:
+        s, seq = g, [g]
+        for a in al:
+            s = P.transition(s, a)
+            seq.append(s)
+        states.append(np.stack(seq))
+        acts.append(al)
+    n = len(acts)
+    return Split("test_new", np.stack(states), np.array(acts, np.int64),
+                 np.zeros(np.array(acts).shape, np.float32), None, None, [f"e{i}" for i in range(n)])
+
+
+U, D, L, R = P.UP, P.DOWN, P.LEFT, P.RIGHT
+
+
+def test_through():
+    s = np.full((4, 4), P.FLOOR, np.uint8)
+    s[0, :] = P.WALL
+    s[1, 1] = P.AGENT_T
+    s[1, 2] = P.BOX_T
+    out = B.through(s, U)  # into the wall above; the agent leaves its target
+    assert out[0, 1] == P.AGENT and out[1, 1] == P.TARGET
+    out = B.through(s, R)  # overwrites the box on a target
+    assert out[1, 2] == P.AGENT_T and out[1, 1] == P.TARGET
+    s[1, 1] = P.AGENT
+    s[1, 0] = P.WALL
+    assert B.through(s, L)[1, 0] == P.AGENT
+    s2 = np.full((3, 3), P.FLOOR, np.uint8)
+    s2[0, 0] = P.AGENT
+    assert np.array_equal(B.through(s2, U), s2)  # off the grid: unchanged
+    batch = B.through(np.stack([s, s]), np.array([D, R]))
+    assert batch.shape == (2, 4, 4)
+
+
+def test_exact(habit_dir):
+    info, h, bs = setup(habit_dir, 4)
+    res = B.blocked_probe(bs, M.exact_predictor(info), h)
+    assert res["n_blocked"] > 20 and res["n_hb"] > 20
+    for k in ("blocked_acc", "blocked_acc_still", "hb_blocked_acc", "hb_blocked_acc_still",
+              "moving_acc_still"):
+        assert res[k] == 1.0, k
+
+
+def test_habit_and_through_predictors(habit_dir):
+    info, h, bs = setup(habit_dir, 4)
+    res = B.blocked_probe(bs, habit_predictor(info), h)
+    assert res["blocked_habit"] == 1.0 and res["blocked_acc"] == 0.0
+    res = B.blocked_probe(bs, through_predictor, h)
+    assert res["blocked_through"] == 1.0 and res["blocked_through_still"] == 1.0
+    rng = np.random.default_rng(0)
+
+    def noisy(s, a, past=None):
+        g = M.exact_predictor(info)(s, a)["grid"].copy()
+        g[rng.random(len(g)) < 0.5, 0, 0] ^= 3
+        return {"grid": g}
+
+    for pred in (habit_predictor(info), through_predictor, M.copy_predictor(info), noisy):
+        res = B.blocked_probe(bs, pred, h)
+        for tag in ("", "_still"):
+            tot = sum(res[f"blocked_{k}{tag}"] for k in ("acc", "habit", "through", "other"))
+            assert tot == pytest.approx(1.0)
+
+
+def test_still_context(habit_dir):
+    frames = np.random.default_rng(0).integers(0, 7, (5, 4, 3, 3)).astype(np.uint8)
+    f, p = B.still_context(frames, M.Hist(4, 4))
+    assert all((f[:, i] == frames[:, -1]).all() for i in range(4))
+    assert p.shape == (5, 3) and (p == 4).all()
+    info, h, bs = setup(habit_dir, 4)
+    calls = []
+
+    def rec(s, a, past=None):
+        calls.append((s, past))
+        return M.exact_predictor(info)(s, a)
+
+    B.blocked_probe(bs, rec, h)
+    still = [c for c in calls if (c[1] == info.n_actions).all()]
+    real = [c for c in calls if not (c[1] == info.n_actions).all()]
+    assert len(still) >= 2 and len(real) >= 2
+    for s, _ in still:
+        assert all((s[:, i] == s[:, -1]).all() for i in range(4))
+
+
+@pytest.mark.parametrize("k", [1, 4])
+def test_matches_common_swap(habit_dir, tmp_path, k):
+    info, h, bs = setup(habit_dir, k)
+
+    def half_right(s, a, past=None):  # deterministic in the input: wrong on about half the items
+        g = M.exact_predictor(info)(s, a)["grid"].copy()
+        g[(s.reshape(len(s), -1).sum(1) + a) % 2 == 0, 0, 0] ^= 3
+        return {"grid": g}
+
+    ss = M.make_swap_set(load_split(habit_dir, "test_new"),
+                         G.spec_from_manifest(read_manifest(habit_dir)), h, info.n_actions)
+    assert np.array_equal(ss.action, bs.swaps.action) and np.array_equal(ss.frames, bs.swaps.frames)
+    cs, mine = M.swap_probe(ss, half_right, h), B.blocked_probe(bs, half_right, h)
+    assert 0 < cs["blocked_acc"] < 1
+    assert mine["blocked_acc"] == cs["blocked_acc"] and mine["n"] == cs["n"]
+
+    # whole CLI on a tiny trained run
+    run = tmp_path / "run"
+    T.main(["--data", str(habit_dir), "--out", str(run), "--model", "cnn", "--width", "16", "--layers", "2",
+            "--steps", "10", "--batch", "16", "--warmup", "5", "--eval-start", "5", "--device", "cpu",
+            "--quiet", "--history", str(k)])
+    common_swap.main([str(run), "--sets", str(habit_dir), "--device", "cpu"])
+    B.main([str(run), "--sets", str(habit_dir), "--device", "cpu"])
+    a = [json.loads(x) for x in (run / "common_swap.jsonl").read_text().splitlines()]
+    b = [json.loads(x) for x in (run / "blocked_diag.jsonl").read_text().splitlines()]
+    assert [r["step"] for r in a] == [r["step"] for r in b]
+    d = habit_dir.name
+    for ra, rb in zip(a, b):
+        assert ra[f"{d}/blocked_acc"] == rb[f"{d}/blocked_acc"]
+        assert ra[f"{d}/n"] == rb[f"{d}/n"]
+    assert f"{d}/hb_blocked_acc_still" in b[-1] and f"{d}/blocked_acc_reverse" in b[-1]
+
+
+def test_reverse_and_turn_split(habit_dir):
+    info, h, bs = setup(habit_dir, 2)
+    res = B.blocked_probe(bs, M.exact_predictor(info), h)
+    assert res["n_reverse"] + res["n_turn"] > 0
+    for k in ("reverse", "turn"):
+        assert res[f"blocked_acc_{k}"] == 1.0 if res[f"n_{k}"] else np.isnan(res[f"blocked_acc_{k}"])
+    dot = (P.DIRS[bs.prev] * P.DIRS[bs.swaps.action]).sum(1)
+    assert res["n_reverse"] == int(((dot == -1) & bs.swaps.blocked).sum())
+    assert res["n_turn"] == int(((dot == 0) & bs.swaps.blocked).sum())
+
+
+def test_heading_blocked_swaps():
+    split = corridor([[R, R, R, U, L, U], [U, R, R, R, L, L]])
+    spec = G.PushSpec()
+    h = M.Hist(2, 4)
+    hb = B.heading_blocked_swaps(split, spec, h, 4, max_items=100)
+    assert len(hb.action) == 6  # t = 2, 3, 4 and t = 1, 3, 4
+    cur, prev = hb.frames[:, -1], hb.past[:, -1]
+    assert (prev < 4).all()
+    for s, p, a, truth in zip(cur, prev, hb.action, hb.truth):
+        assert np.array_equal(P.transition(s, int(p)), s)
+        assert a != p
+        assert np.array_equal(truth, s) and np.array_equal(P.transition(s, int(a)), s)
+    assert hb.blocked.all()
+    assert len(B.heading_blocked_swaps(split, spec, h, 4, max_items=2).action) == 2
+
+
+def test_heading_blocked_swaps_empty(habit_dir):
+    info, h, bs = setup(habit_dir, 2)
+    split = corridor([[R, R]])
+    hb = B.heading_blocked_swaps(split, G.PushSpec(), h, 4)
+    assert len(hb.action) == 0
+    res = B.blocked_probe(B.BlockedSets(bs.swaps, bs.prev, hb), M.exact_predictor(info), h)
+    assert res["n_hb"] == 0 and np.isnan(res["hb_blocked_acc"])
+
+
+def test_audit_hand_counted():
+    split = corridor([[R, R, R, U, L, U], [U, R, R, R, L, L]])
+    a = B.audit_blocked(split)
+    assert a["blocked_share"] == pytest.approx(5 / 12)
+    assert a["blocked_heading_blocked"] == pytest.approx(3 / 4)  # t = 0 excluded
+    assert a["blocked_repeat"] == pytest.approx(2 / 4)
+
+
+@pytest.mark.skipif(not TURN_DATA.exists(), reason="data/habit not available")
+def test_audit_turn_data_bumps_only_with_heading_blocked():
+    a = B.audit_blocked(load_split(TURN_DATA, "train"))
+    assert a["blocked_heading_blocked"] == 1.0 and a["blocked_repeat"] == 0.0
+
+
+def test_audit_cli(habit_dir, tmp_path):
+    out = tmp_path / "audit.json"
+    B.main(["--audit", str(habit_dir), "--audit-out", str(out)])
+    res = json.loads(out.read_text())
+    assert res[habit_dir.name]["blocked_repeat"] == 1.0  # repeat-mode bumps
+
+
+def test_run_without_checkpoints_is_skipped(habit_dir, tmp_path, capsys):
+    run = tmp_path / "empty"
+    (run / "ckpt").mkdir(parents=True)
+    (run / "config.json").write_text(json.dumps({"data": str(habit_dir), "history": 2}))
+    B.main([str(run), str(tmp_path / "nocfg"), "--sets", str(habit_dir), "--device", "cpu"])
+    assert not (run / "blocked_diag.jsonl").exists()
+    out = capsys.readouterr().out
+    assert "empty" in out and "nocfg" in out
+
+
+def test_ksweep_jobs():
+    jobs = runq.read_jobs(Path(__file__).resolve().parents[1] / "jobs/gpu_ksweep.jsonl")
+    assert len(jobs) == 18
+    assert {j.history for j in jobs} == {2, 8} and {j.seed for j in jobs} == {0, 1, 2}
+    assert {j.data for j in jobs} == {"data/habit/push_r0.5_b0.5", "data/habit/push_r0.997_b0.5",
+                                      "data/habit/push_r0.5_b1.0_turn"}
+    for j in jobs:
+        assert "_wd0.1_ks" in j.name and "--steps" not in j.args  # default 20k steps
+        assert not paper_results.NAME.match(j.name) and not axis_results.NAME.match(j.name)
+    assert paper_results.NAME.match("gate_cnn_r0.5_b0.5_K2_n1000_wd0.1_s1")  # the guard matters

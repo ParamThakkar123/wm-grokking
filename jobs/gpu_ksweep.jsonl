@@ -1,0 +1,20 @@
+# K sweep for the blocked-move residual (K = 2, 8 beside the K = 1 / 4 gate runs): python -m wm_grokking.runq jobs/gpu_ksweep.jsonl --device cuda
+# The _ks suffix keeps these out of paper_results and axis_results. Score with: python -m wm_grokking.blocked_diag <runs> --sets data/habit/push_r0.5_b0.5 data/habit/push_r0.997_b0.5
+{"name": "gate_cnn_r0.5_b0.5_K2_n1000_wd0.1_ks", "data": "data/habit/push_r0.5_b0.5", "history": 2, "seed": 0, "planning": 50, "args": []}
+{"name": "gate_cnn_r0.5_b0.5_K2_n1000_wd0.1_ks_s1", "data": "data/habit/push_r0.5_b0.5", "history": 2, "seed": 1, "planning": 50, "args": []}
+{"name": "gate_cnn_r0.5_b0.5_K2_n1000_wd0.1_ks_s2", "data": "data/habit/push_r0.5_b0.5", "history": 2, "seed": 2, "planning": 50, "args": []}
+{"name": "gate_cnn_r0.5_b0.5_K8_n1000_wd0.1_ks", "data": "data/habit/push_r0.5_b0.5", "history": 8, "seed": 0, "planning": 50, "args": []}
+{"name": "gate_cnn_r0.5_b0.5_K8_n1000_wd0.1_ks_s1", "data": "data/habit/push_r0.5_b0.5", "history": 8, "seed": 1, "planning": 50, "args": []}
+{"name": "gate_cnn_r0.5_b0.5_K8_n1000_wd0.1_ks_s2", "data": "data/habit/push_r0.5_b0.5", "history": 8, "seed": 2, "planning": 50, "args": []}
+{"name": "gate_cnn_r0.997_b0.5_K2_n1000_wd0.1_ks", "data": "data/habit/push_r0.997_b0.5", "history": 2, "seed": 0, "planning": 50, "args": []}
+{"name": "gate_cnn_r0.997_b0.5_K2_n1000_wd0.1_ks_s1", "data": "data/habit/push_r0.997_b0.5", "history": 2, "seed": 1, "planning": 50, "args": []}
+{"name": "gate_cnn_r0.997_b0.5_K2_n1000_wd0.1_ks_s2", "data": "data/habit/push_r0.997_b0.5", "history": 2, "seed": 2, "planning": 50, "args": []}
+{"name": "gate_cnn_r0.997_b0.5_K8_n1000_wd0.1_ks", "data": "data/habit/push_r0.997_b0.5", "history": 8, "seed": 0, "planning": 50, "args": []}
+{"name": "gate_cnn_r0.997_b0.5_K8_n1000_wd0.1_ks_s1", "data": "data/habit/push_r0.997_b0.5", "history": 8, "seed": 1, "planning": 50, "args": []}
+{"name": "gate_cnn_r0.997_b0.5_K8_n1000_wd0.1_ks_s2", "data": "data/habit/push_r0.997_b0.5", "history": 8, "seed": 2, "planning": 50, "args": []}
+{"name": "gate_cnn_r0.5_b1.0turn_K2_n1000_wd0.1_ks", "data": "data/habit/push_r0.5_b1.0_turn", "history": 2, "seed": 0, "planning": 50, "args": []}
+{"name": "gate_cnn_r0.5_b1.0turn_K2_n1000_wd0.1_ks_s1", "data": "data/habit/push_r0.5_b1.0_turn", "history": 2, "seed": 1, "planning": 50, "args": []}
+{"name": "gate_cnn_r0.5_b1.0turn_K2_n1000_wd0.1_ks_s2", "data": "data/habit/push_r0.5_b1.0_turn", "history": 2, "seed": 2, "planning": 50, "args": []}
+{"name": "gate_cnn_r0.5_b1.0turn_K8_n1000_wd0.1_ks", "data": "data/habit/push_r0.5_b1.0_turn", "history": 8, "seed": 0, "planning": 50, "args": []}
+{"name": "gate_cnn_r0.5_b1.0turn_K8_n1000_wd0.1_ks_s1", "data": "data/habit/push_r0.5_b1.0_turn", "history": 8, "seed": 1, "planning": 50, "args": []}
+{"name": "gate_cnn_r0.5_b1.0turn_K8_n1000_wd0.1_ks_s2", "data": "data/habit/push_r0.5_b1.0_turn", "history": 8, "seed": 2, "planning": 50, "args": []}
