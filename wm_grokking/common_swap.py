@@ -10,7 +10,7 @@ and a strong-habit dataset and compare within each set.
 
 Swaps come from each set's ``test_new`` split, without layouts (wall patterns)
 found in the training data of any run given. Overwrites
-``<run>/common_swap.jsonl``: one row per checkpoint, ``<set name>/<metric>``.
+``<run>/common_swap.jsonl`` (``common_swap_g<w>.jsonl`` with ``--guidance w``): one row per checkpoint, ``<set name>/<metric>``.
 """
 
 from __future__ import annotations
@@ -37,6 +37,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("runs", nargs="+")
     ap.add_argument("--sets", nargs="+", required=True, help="Push-world datasets whose test_new gives the swaps")
     ap.add_argument("--max-items", type=int, default=2048, help="swaps per set")
+    ap.add_argument("--guidance", type=float, default=1.0,
+                    help="w: logits = l_none + w (l_a - l_none); writes common_swap_g<w>.jsonl when w != 1")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args(argv)
 
@@ -49,6 +51,10 @@ def main(argv: list[str] | None = None) -> None:
         ap.error("Push-world only")
     if len({tuple(sorted(int(x) for x in s.holdout_enc)) for s in specs.values()}) != 1:
         ap.error("the datasets hold out different configurations")
+
+    if args.guidance != 1.0 and any(c.get("model") == "dreamer3" for c in configs):
+        ap.error("--guidance needs CNN or transformer runs")
+    fname = "common_swap.jsonl" if args.guidance == 1.0 else f"common_swap_g{args.guidance:g}.jsonl"
 
     seen: set[bytes] = set()
     for d in {c["data"] for c in configs}:
@@ -72,14 +78,14 @@ def main(argv: list[str] | None = None) -> None:
                 pred, step = load_predictor(ckpt, info, device)
             else:
                 model, step = load_model(ckpt, info, device)
-                pred = M.model_predictor(model, device)
+                pred = M.model_predictor(model, device, guidance=args.guidance)
             row: dict = {"step": step}
             for d, sp in tests.items():
                 if (d, h.k) not in swaps:
                     swaps[d, h.k] = M.make_swap_set(sp, specs[d], h, info.n_actions, max_items=args.max_items)
                 row |= {f"{Path(d).name}/{k}": v for k, v in M.swap_probe(swaps[d, h.k], pred, h).items()}
             rows.append(row)
-        (run / "common_swap.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        (run / fname).write_text("".join(json.dumps(r) + "\n" for r in rows))
         print(f"{run.name}: {len(rows)} checkpoints", flush=True)
 
 

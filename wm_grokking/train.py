@@ -47,6 +47,7 @@ import torch.nn.functional as F
 
 from wm_grokking.data import generate as G
 from wm_grokking.data.dataset import Split, load_info, load_split, read_manifest
+from wm_grokking.envs import pushworld as P
 from wm_grokking.eval import metrics as M
 from wm_grokking.models import build_model
 from wm_grokking.models.augment import D4
@@ -92,6 +93,11 @@ def build_parser() -> argparse.ArgumentParser:
                     help="episodes per layout (data diversity); default: random episodes")
     ap.add_argument("--augment", action="store_true", help="random D4 rotation/flip per sample")
     ap.add_argument("--switch-at", type=int, default=16, help="replay probe: step where actions switch")
+    ap.add_argument("--action-dropout", type=float, default=0.0,
+                    help="probability that a sample's action is replaced by \"none\" (zero action planes)")
+    ap.add_argument("--relabel", type=float, default=0.0,
+                    help="probability that a sample gets a random action and targets from the exact rule "
+                         "(Push-world; history frames stay real)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--steps", type=int, default=100_000)
     ap.add_argument("--batch", type=int, default=256)
@@ -113,6 +119,34 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--resume", action="store_true", help="continue from <out>/last.pt")
     ap.add_argument("--quiet", action="store_true")
     return ap
+
+
+def drop_actions(a: torch.Tensor, p: float, none: int, gen: torch.Generator) -> torch.Tensor:
+    """Each action becomes ``none`` with probability p; no RNG draw when p = 0."""
+    if p <= 0:
+        return a
+    return torch.where(torch.rand(a.shape, device=a.device, generator=gen) < p, torch.full_like(a, none), a)
+
+
+def relabel(s_cur: torch.Tensor, a: torch.Tensor, s1: torch.Tensor, rew: torch.Tensor,
+            done: torch.Tensor, q: float, n_actions: int, gen: torch.Generator):
+    """With probability q a sample gets a uniform random action and the exact-rule targets
+    (next grid, reward, solved) for its current frame ``s_cur``; no RNG draw when q = 0."""
+    if q <= 0:
+        return a, s1, rew, done
+    pick = torch.rand(a.shape, device=a.device, generator=gen) < q
+    a2 = torch.randint(0, n_actions, a.shape, device=a.device, generator=gen)
+    if not bool(pick.any()):
+        return a, s1, rew, done
+    cur = s_cur[pick].cpu().numpy()
+    nxt = P.transition(cur, a2[pick].cpu().numpy())
+    r_new = torch.as_tensor(P.step_reward(cur, nxt), device=rew.device, dtype=rew.dtype)
+    d_new = torch.as_tensor(P.is_solved(nxt), device=done.device, dtype=done.dtype)
+    a, s1, rew, done = a.clone(), s1.clone(), rew.clone(), done.clone()
+    a[pick] = a2[pick]
+    s1[pick] = torch.as_tensor(nxt, device=s1.device).to(s1.dtype)
+    rew[pick], done[pick] = r_new, d_new
+    return a, s1, rew, done
 
 
 def select_train(full: Split, n: int | None, per_layout: int | None, seed: int) -> np.ndarray:
@@ -185,6 +219,10 @@ def main(argv: list[str] | None = None) -> dict:
     torch.manual_seed(args.seed)
 
     info = load_info(args.data)
+    if not (0 <= args.action_dropout <= 1 and 0 <= args.relabel <= 1):
+        raise ValueError("--action-dropout and --relabel are probabilities in [0, 1]")
+    if args.relabel > 0 and info.name != "pushworld":
+        raise ValueError("--relabel needs Push-world data")
     train, eval_splits, replay, swaps = load_data(args)
     hist = M.Hist(args.history, info.n_actions)
     # Episodes stay whole on the device; a sample is a flat (episode, step)
@@ -261,19 +299,25 @@ def main(argv: list[str] | None = None) -> dict:
     while step < args.steps:
         idx = torch.randint(0, n_ep * T, (args.batch,), device=device, generator=gen)
         s_b, a_b, s1_b, past_b, ei, ti = gather(idx)
+        r_b = ER[ei, ti]
+        d_b = ED[ei, ti + 1] if ED is not None else None
+        if args.relabel > 0:
+            cur = s_b if s_b.dim() == 3 else s_b[:, -1]
+            a_b, s1_b, r_b, d_b = relabel(cur, a_b, s1_b, r_b, d_b, args.relabel, info.n_actions, gen)
         if aug is not None:
             if past_b is None:
                 s_b, a_b, s1_b = aug.batch(s_b, a_b, s1_b, gen)
             else:
                 s_b, a_b, s1_b, past_b = aug.batch(s_b, a_b, s1_b, gen, past_b)
+        a_b = drop_actions(a_b, args.action_dropout, info.n_actions, gen)
         with torch.autocast(device.type, dtype=torch.bfloat16, enabled=use_bf16):
             o = model(s_b, a_b, past_b)
             cell = F.cross_entropy(o["logits"].float().reshape(-1, info.n_values), s1_b.reshape(-1))
             loss = cell
             parts = {"loss_cell": cell}
             if ED is not None:
-                rew = F.mse_loss(o["reward"].float(), ER[ei, ti])
-                done = F.binary_cross_entropy_with_logits(o["done"].float(), ED[ei, ti + 1])
+                rew = F.mse_loss(o["reward"].float(), r_b)
+                done = F.binary_cross_entropy_with_logits(o["done"].float(), d_b)
                 loss = loss + args.head_weight * (rew + done)
                 parts |= {"loss_reward": rew, "loss_done": done}
         opt.zero_grad(set_to_none=True)
