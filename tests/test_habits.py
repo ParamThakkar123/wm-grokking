@@ -152,7 +152,7 @@ def test_side_mode_p_bump_scales_blocked_share():
         spec = G.PushSpec(policy="habit", p_repeat=0.997, p_bump=p, bump_mode="side")
         r, _ = spec.rollout(spec.sample_layouts(np.random.default_rng(0), 100), np.random.default_rng(1))
         shares.append((r.states[:, 1:] == r.states[:, :-1]).all(axis=(2, 3)).mean())
-    assert 0.02 < shares[0] < shares[1]
+    assert 0.02 < shares[0] and shares[1] > 2.5 * shares[0]
 
 
 def test_bump_mode_validated_and_round_trips(tmp_path):

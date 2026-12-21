@@ -278,7 +278,10 @@ class PushSpec:
     # "side": as "turn", and also, while the heading move still moves the agent,
     # walk into another blocked move with probability p_bump and keep the
     # heading (the next step resumes it), so blocked moves also occur with the
-    # heading free, as in the swap probe.
+    # heading free, as in the swap probe. Caveat: with a strong habit almost every
+    # departure from a free heading is a bump (P(blocked | leaves heading) 0.974 at
+    # p_repeat 0.997, p_bump 0.19; 0.216 at 0.5, p_bump 0.26), so action history can
+    # predict "nothing happens" without the rule; read blocked gains with moving acc.
     bump_mode: str = "repeat"
     # (direction, under_agent, c1, c2); c2 = ANY when c1 is not a box.
     holdout: tuple[tuple[int, int, int, int], ...] = (
