@@ -232,3 +232,7 @@ flip-before-rule; Sokoban walk, push, blocked push, on/off target, off-grid; the
 depends only on the local configuration; determinism; batched rule = env step; image decode
 round-trip; split overlap (including that the check catches an injected leak); the Gymnasium
 env checker; torchwm `make_env` and `Episode` compatibility.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
