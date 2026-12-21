@@ -241,7 +241,7 @@ from step \StrongSwitch{} with strong habits and \WeakSwitch{} with weak ones; h
 accuracy stays above 95\% from steps \StrongHold{} and \WeakHold{}. Evaluating seed 0
 \DenseEvalsPerDecade{} times per decade between steps \DenseFrom{} and \DenseTo{} moves its
 switch by at most \DenseSwitchShiftMax{} steps (to \DenseStrongSwitch{} and
-\DenseWeakSwitch), so the switch steps do not depend on how often we evaluate. So the habit delays
+\DenseWeakSwitch), so the switch steps do not depend on how often we evaluate. The habit thus delays
 the action by a few hundred steps, and held-out accuracy can be high during that
 time. With one frame of context ($K=1$), where the heading cannot be seen, the peak
 habit rate is \StrongKOnePeakHabit\% at $\prep=0.997$.
@@ -510,7 +510,7 @@ and planning (\%) averaged over the checkpoints in each step window.}
 \end{table}
 
 \section{DreamerV3 world model}\label{app:dreamer}
-We use the DreamerV3 world model of the \texttt{simulusion} library (its 12M
+We use the DreamerV3 world model of the \texttt{simulusion} library\footnote{\url{https://github.com/ParamThakkar123/simulusion}, MIT licence.} (its 12M
 configuration: recurrent state-space model with 32 categorical latents of 16 classes,
 convolutional image encoder and decoder, reward and continue heads;
 \DreamerParams{}M parameters), trained world-model only, with no actor or critic.
@@ -550,7 +550,8 @@ kernel 3, $K$ history frames stacked as one-hot channels, no past-action input, 
 training, gradient clipping at 1.0. Evaluations: 30 per decade from step 100;
 checkpoints for planning and the shared swaps: 15 per decade (8 for the transformer).
 Compute: every run used one laptop GPU (NVIDIA RTX 3050, 4\,GB); a CNN run takes about
-25 minutes including its planning evaluation, and a transformer run about 3 hours.
+25 minutes including its planning evaluation, a transformer run about 3 hours, and a
+DreamerV3 run about 1.5--2 hours.
 Code, data generation and the scripts that produce every number and figure:
 \url{https://github.com/ParamThakkar123/wm-grokking}
 \todo{make the repository public before submitting}.

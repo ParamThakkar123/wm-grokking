@@ -187,6 +187,39 @@ python -m wm_grokking.summarize --runs runs --out results  # summary.csv + figur
 - **Paper:** `paper/main.tex`, a skeleton whose results sections stay `	odo` until the
   numbers exist. Related-work notes are in `docs/related_work_notes.md`.
 
+## Reproducing the ICWM 2027 paper
+
+Every number, table and figure in `paper/main.tex` is a macro or file written by the
+scripts below; the synced run outputs (no checkpoints) are in `results/runs`.
+Each step skips finished work, so rerun to resume.
+
+```bash
+# Data: habit collectors with repeat bumps (p_repeat 0.5 / 0.9 / 0.997), and turn bumps (E1)
+bash scripts/gen_habit_data.sh
+bash scripts/gen_turn_data.sh
+# Main CNN runs (3 seeds, K = 4 and K = 1), then extra K = 1 seeds and the transformer
+bash scripts/gate_seeds.sh
+bash scripts/gate_extra.sh
+# E1 (turn bumps), E2 (weight decay), E3 (data size); E5 (dense evaluations)
+python -m wm_grokking.runq jobs/gpu_e1_e3.jsonl --device cuda
+python -m wm_grokking.runq jobs/gpu_e5.jsonl --device cuda
+# DreamerV3 world model (needs simulusion), one run per p_repeat x weight decay, then the shared swaps
+for p in 0.5 0.997; do for wd in 0 1; do
+  python -m wm_grokking.dreamer_wm --data data/habit/push_r${p}_b0.5 --n-train 1000 --steps 20000 \
+    --wd $wd --lr 3e-4 --out runs/gate_dreamer3_r${p}_b0.5_K4_n1000_wd${wd} --device cuda --resume
+done; done
+python -m wm_grokking.common_swap runs/gate_dreamer3_* --sets data/habit/push_r0.5_b0.5 data/habit/push_r0.997_b0.5
+# Planning re-scored on 200 levels for the K = 4 runs
+for r in runs/gate_cnn_r{0.5,0.9,0.997}_b0.5_K4_n1000_wd0.1{,_s1,_s2}; do
+  python -m wm_grokking.analyze $r --planning 200 --tag p200 --plan-only --steps 700:20001
+done
+# Copy results, then path-history planning, all macros, figures and the PDF
+python -m wm_grokking.sync_results
+bash scripts/paper_update.sh
+```
+
+The pilot runs on data without blocked moves (Appendix A) come from `scripts/pilot2_queue.sh`.
+
 ## Tests
 
 ```bash
