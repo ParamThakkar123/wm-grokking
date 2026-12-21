@@ -11,6 +11,7 @@ Compiled 2026-11-11 from alphaXiv. **Reading status:**
 | 2609.39604 | about 15 of 35 pages (intro, Secs. 2-4, App. A, B.1, E, F, Fig. 12), retrieved through targeted PDF queries |
 | 2606.23587 | essentially complete (8 pages) |
 | everything else in Sec. 5 | **search-result abstract snippets only, not read** |
+| Sec. 6 (added 22 Dec 2026) | per paper, in its own status column |
 
 Heads-up: two of the four assigned ids are not grokking or world-model-RL papers. 2608.30692 is about state tracking in video world models. 2610.00251 is about statistical tests for memorization in image generative models. Their relevance to us is indirect (see below).
 
@@ -289,3 +290,99 @@ Papers I read (partially or fully) are marked **[read]**. All others are judged 
    Note that 2608.30692 shows standard backbones can fit training lengths without the rule at the end of training. That supports our motivation but does not study the time course.
 
 **Verdict:** the core claim is probably still novel. It is narrower than it sounds, and the closest paper (2609.39604) must be addressed head-on. Change the wording from "no prior paper on grokking in world models" to "to our knowledge, the first systematic study of delayed generalisation in action-conditioned world models, and of its consequences for planning".
+
+---
+
+## 6. Papers added 22 Dec 2026 (gap survey of 21 Dec and PR #22)
+
+Sources: the five survey notes of 21 Dec in `research_notes/World model grokking research gaps/` (outside the repo) and PR #22, whose task review checked each of its 12 entries against the arXiv API (title, authors, id). Ranked gaps and what we did about them are in `docs/notes/research-directions.md`.
+
+**Reading status.** None of these was read cover to cover. The labels are:
+- **main sections**: many full-text passages, covering the main sections and key appendices.
+- **passages**: targeted full-text passages (3 to 8 per paper).
+- **abstract**: the full abstract only.
+- **snippet**: a search snippet only.
+
+When two notes read the same paper to different depths, the deeper reading is given. "#22" means the paper is cited in the paper by PR #22.
+
+**Novelty after this survey.** "Held-out or one-step error does not predict planning" is now prior work (2609.32322, 2610.19375, 2607.10362, 2611.28919, and others). So is "world models ignore the action" (CoCo, Dueling, 2611.24840, 2610.09134). Almost all of this work scores finished or fine-tuned models. What remains ours:
+- the time axis over from-scratch training;
+- the collector's habit strength as a controlled dose;
+- blocked moves scored apart;
+- errors scored by transition class under exact rules and an exact planner.
+
+### 6.1 Cited in PR #22
+
+| id | Title, first author | Status | What it gives us, and how we differ |
+|---|---|---|---|
+| 2608.04653 | Overcoming Statistical Bias in Action-Controllable World Models (CoCo), Shi | passages, #22 | Names the shortcut "visual inertia" and tracks zero-action drift over 50K fine-tuning steps. Its MiniGrid set has every action at every state, blocked forward moves included. There is no habit and no blocked/moving split. Its Appendix B and Fig. 4 were not read and may hold a per-action curve. |
+| 2608.06706 | Dueling World Models, Li | passages, #22 | Latent models "quietly go action-blind" under uncontrolled motion while the loss improves, and cosine-loss selection picked action-collapsed checkpoints in 17 of 36 Freeway runs. The cause is distractors, not habits. A post-hoc centred readout recovers the action channel. |
+| 2611.24840 | Does the Action Matter? (driving semantic forecasting), Singh | passages, #22 | The executed action improves mid-term mIoU by at most 2.5 points (Cityscapes). FiLM conditioning depends 1.6× more on the action on real data, where history determines it, but not in synthetic data. History-consistent interventions are left as future work; our habitual-step swaps are one. |
+| 2611.27963 | Non-penetrating World Models (NoPeBench), Dai | passages, #22 | Six interactive video world models pass through obstacles on 74% of obstacle-bound commands on average, and interactive benchmarks mostly avoid wall-blocked routes. Outside support for our no-bump appendix. It does not analyse whether its training data contain wall contacts. |
+| 2611.24778 | Counterfactual World Models: JEPAs That Reason About "What If", Balestriero | passages, #22 | Factual training cannot identify individual counterfactuals, and their smooth correction fails at discontinuities and contacts. Written by the ICWM creators. Cited where we say our swap probe is interventional and counterfactual at once: the world is deterministic and fully observed. |
+| 2609.32322 | Not All Errors Matter (DRPE), Wang | main sections, #22 | In a factored gridworld with 55 models, total error is weakly related to planning (ρ = −0.25) while DRPE is strong (ρ = −0.84). One mispredicted key pickup gives 0% success. Event-level evaluation is left as future work. It has no training trajectory. Previously listed in Sec. 5 as snippet only. |
+| 2610.19375 | One-Step Prediction Fidelity Is a Poor Proxy for Planning Performance in JEPA World Models, Cheung | passages, #22 | One-step error vs planning over checkpoints, r = −0.010. These are fine-tuning ladders from a pretrained checkpoint, not from-scratch training. |
+| 2607.10362 | A Control Theory of Predictability in Latent World Models, You | passages, #22 | Validation error barely correlates with control success, and the lowest-loss checkpoint (epoch 10, 90%) is not the best one (epoch 9, 98%). Continuous latent MPC, 3 seeds. |
+| 2611.28919 | Decision-Aligned Selection for Latent Planning (DAS), Lu | passages, #22 | A consensus of independently trained checkpoints selects better actions than one checkpoint. Weight averaging gave no closed-loop gain, and seeds of one recipe share most of their error. |
+| 2611.27124 | A Plan or an Adversarial Example? A Round-Trip Check for Latent World Models, Tian | abstract, #22 | More CEM iterations lose up to half of the already-solved problems on released DINO-WM and LeWM. A round-trip check reads the actions back from predicted states. |
+| 2609.09210 | Identifying Habit, Physics, and Nuisance in Robot World Models, Hang | passages, #22 | Uses "habit" for an operator's action preference. Action swaps at a fixed state on DROID and RH20T. No training-time analysis. We cite it to say our "habit" is a collector's tendency to repeat its move. |
+| 2609.16697 | World Models for Embodied Intelligence: From Plausible to Controllable to Actionable (survey), Yao | passages, #22 | "A predictor can then reproduce the common outcome while ignoring the command" (Sec. 10.2). It prescribes action-shuffled, masked and wrong-action controls and same-start branching tests (Sec. 9.2). |
+
+### 6.2 Other papers from the survey (not cited yet)
+
+Grouped by the gap they bear on (numbers as in `research-directions.md`). Some titles are the short names used in the notes, not the full titles. Read these papers, and check their titles and authors on arXiv, before citing any of them.
+
+**Planning vs prediction, and planner exploitation (gaps 2, 3, 10)**
+
+| id | Title, first author | Status | Note |
+|---|---|---|---|
+| 2609.33030 | What Must a World Model Distinguish for Planning?, Wei | main sections | Information-theoretic sufficiency in continuous control; no training dynamics. Previously snippet only (Sec. 5). |
+| 2607.14169 | Verified world model still loses (code world models), Aguilar Martín | abstract | ≥98% state-accurate on its planner's queries yet loses, because the <1% wrong is the pivotal dynamics; "not repaired by more data". Closest analogue to our blocked-move finding; its errors come from LLM rule synthesis. |
+| 2611.41001 | Planner share in latent world-model evaluation, Yin | abstract | 55% of reported failures on Push-T, Wall and PointMaze are attributed to search, not the model. Our exact BFS removes this confound. |
+| 2610.29435 | Events, Not Pixels, Liu | abstract | Restoring rare event transitions removes a median 70% of Atari-100k return error; restoring the largest-MSE steps removes less than random patches do. The end-of-training analogue of our per-class oracle fixes. |
+| 2607.01736 | Reward Observability and the Limits of Offline Checkpoint Selection in RSSM World Models, Smolyanskiy | abstract | Closed-loop collapse varies across identical runs, and none of 108 offline summaries predicts it. |
+| 2611.11780 | Planners Exploit Deterministic Error, Song | abstract | What decides planning is whether an error persists across iterations and candidates, not its size. Fits deterministic CNN predictions. |
+| 2610.33842 | Universal prediction under interaction, Suwandi | abstract | Theory: a planner is drawn to branches where its model is optimistic, and task and branch rarity compound. |
+| 2011.04021 | Role of planning in MBRL, Hamrick | passages | In MuZero's Sokoban, BFS with learned components does much worse than the policy prior. Their BFS uses a learned value; ours uses a goal test on predicted grids. |
+| 1909.00442 | Learning local forward models on Sokoban, Dockhorn | abstract | The closest setup to ours: local cell-transition models with a forward planner. Final models only; no blocked-move analysis. |
+| 2506.10138 | Sokoban RNN path channels, Taufeeque | abstract | Kernels encode each action's position change, with "negative values … at obstacles": a learned transition model with obstacle pruning, in a model-free net. |
+
+**Action use, history and inertia (gaps 1, 4, 7)**
+
+| id | Title, first author | Status | Note |
+|---|---|---|---|
+| 2610.09134 | World Models Dream of Success / CureWM, Xu | passages | Weak action sensitivity in four released checkpoints. Counterfactual failures are about 9× more informative than on-policy ones (value gap 0.124 vs 0.014). |
+| 2606.27326 | Hallucination in World Models is Predictable and Preventable, Hansen | abstract | An "action-marginalized" hallucination mode, concentrated in low-coverage regions. |
+| 2611.15048 | Does Your World Model Know Actions Have Consequences?, Gaggar | abstract | Current metrics do not assess counterfactual-action fidelity; proposes sensitivity analysis. |
+| 2608.24885 | WorldEcho / WorldSync, Chen | abstract | Cross-State Replay metric; coverage plus an intervention-effect loss. End of training. |
+| 2505.14357 | Vid2World | passages | Action dropout plus classifier-free guidance. The unconditional branch is a history-only predictor, a ready-made habit measure that nobody has used as one. |
+| 2610.10528 | Long-WAM, Huang | abstract | "Access to history is not the same as using it." |
+| 2611.29839 | Dynamics Forcing, Zhou | abstract | Teacher forcing finds a shortcut: copying the previous frame. |
+| 2610.04585 | Velocity blind spot, Zhang | abstract | Single-frame embeddings carry no velocity (official LeWM weights included): the latent analogue of our K=1 control. |
+| 2611.39709 | Persistence Floors, Surazhsky | abstract | Copying the last frame clears a 0.5 threshold in 28 of 38 cells for DINO-WM, JEPA-WM and LeWM. |
+| 2610.03137 | Action-insensitive latent in multi-object pushing, Strohm | abstract | An inverse-dynamics loss restores action sensitivity; success rises from 0.003 to 0.35. |
+| 1812.03079 | ChauffeurNet, Bansal | passages | Past-motion dropout (keep only the current position in 50% of examples) against extrapolating from history. A history-dropout fix to try. |
+| 2603.10074 | Marginals before conditionals | passages | A routing head forms during a marginal plateau. Higher learning rate lengthens the plateau and smaller batches delay escape. A candidate law for our habit phase. |
+| 2603.07323 | Norm-Hierarchy Transition | abstract | Shortcut-to-feature delay logarithmic in the norm ratio under weight decay. It predicts that weight decay shrinks the residual; H1 predicts it does not. |
+
+**Collector, failures and blocked moves (gaps 5, 8, 9)**
+
+| id | Title, first author | Status | Note |
+|---|---|---|---|
+| 2606.31689 | ScratchWorld | abstract | A no-change prior gets 91.4% full-state accuracy and 0% changed-field credit; counterfactual prediction trades changed outcomes against invariance. |
+| 2612.29367 | DangerWorld, Zheng | passages | A safe:unsafe data-ratio ablation with three settings only; no time course. |
+| 2611.11516 | Breaking survivorship bias in driving world models, Sheng | passages | Datasets almost always end safely, so models imagine benign outcomes and avoid collisions by deviating the ego. Habit and survivorship are confounded there. |
+| 2611.33925 | Beyond the Happy Path / WorldReforge, Zhao | passages | Object-motion error at most 10.4% below a static copy baseline. |
+| 2608.29998 | Intervention Gap, Vakalis | abstract | LeWorldModel checkpoints' imagined five-step effects are worse than predicting no effect. |
+| 2605.18803 | PROWL, Güzel | abstract | Passive data under-samples rare, interaction-critical transitions; an adversarial curriculum counters it. |
+| 2605.21061 | Grounding Driving VLA via Inverse Kinematics, Park | passages | The ego-status gap: only about 30% of nuScenes val samples deviate ≥2.14 m from a constant-velocity, constant-yaw-rate extrapolation at 3 s. The best real-data anchor for p_repeat; it is not a per-step repeat rate. |
+| 2312.03031 | Is Ego Status All You Need?, Li | passages | 73.9% of nuScenes is straight driving; an ego-status-only MLP matches UniAD and VAD. |
+
+**Surveys and positions (context for the framing)**
+
+| id | Title, first author | Status | Note |
+|---|---|---|---|
+| 2606.15032 | How Should World Models Be Evaluated for Embodied Decision-Making?, Yu | passages | L0–L7 ladder; asks what counterfactual data is used and whether the model can be exploited. |
+| 2608.23070 | From Generation to Simulation, Wang | passages | A 200-paper audit; evaluation is still centred on generation quality, not downstream utility. |
+| 2607.06401 | A Definition and Roadmap for World Models (Shanghai AI Lab) | passages | Action-conditioned prediction approximates interventional dynamics, "the distinction that matters for planning". Silent on training dynamics. |
+| 2601.07823 | Robotic Video World Models survey, Mei | passages | Models "tend to mimic the closest training example"; evaluation metrics are lacking. |
