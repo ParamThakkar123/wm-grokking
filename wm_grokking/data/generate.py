@@ -251,6 +251,19 @@ class LifeSpec:
         }
 
 
+def effective_repeat(r: Rollouts) -> dict:
+    """P(a_t == a_{t-1}) over moving steps t >= 1 not right after a bump: overall,
+    and where the heading move a_{t-1} is still free."""
+    s, a = r.states, r.actions
+    b, t = a.shape
+    moved = (s[:, 1:] != s[:, :-1]).any(axis=(2, 3))
+    cur = s[:, 1:-1].reshape(-1, *s.shape[2:])
+    free = (P.transition(cur, a[:, :-1].reshape(-1)) != cur).any(axis=(1, 2)).reshape(b, t - 1)
+    ok = moved[:, 1:] & moved[:, :-1]  # a_t moves; step t-1 was not a bump
+    same = a[:, 1:] == a[:, :-1]
+    return {"all": round(float(same[ok].mean()), 4), "heading_free": round(float(same[ok & free].mean()), 4)}
+
+
 @dataclass
 class PushSpec:
     size: int = 10
@@ -277,7 +290,7 @@ class PushSpec:
     # because the data shows them only as repeats.
     # "side": as "turn", and also, while the heading move still moves the agent,
     # walk into another blocked move with probability p_bump and keep the
-    # heading (the next step resumes it), so blocked moves also occur with the
+    # heading (the next step resumes it with probability p_repeat), so blocked moves also occur with the
     # heading free, as in the swap probe. Caveat: with a strong habit almost every
     # departure from a free heading is a bump (P(blocked | leaves heading) 0.974 at
     # p_repeat 0.997, p_bump 0.19; 0.216 at 0.5, p_bump 0.26), so action history can
@@ -460,6 +473,7 @@ class PushSpec:
             "box_onto_target_steps": int(onto.sum()),
             "episodes_solved": int(P.is_solved(train.states).any(1).sum()),
             "distinct_local_configs": int(len(train_keys["config"])),
+            **({"effective_repeat": effective_repeat(train)} if self.policy == "habit" else {}),
         }
 
     def check_holdout(self, keys: dict[str, np.ndarray]) -> list[str]:

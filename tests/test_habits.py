@@ -140,10 +140,10 @@ def test_side_mode_bumps_with_heading_free():
             else:
                 free_bumps += 1
                 if t + 1 < steps:
-                    resumed += r.actions[i, t + 1] == prev  # the next step resumes the heading
+                    resumed += r.actions[i, t + 1] == prev  # resumed with probability p_repeat
     assert free_bumps > 20 and blocked_heading > 5
     assert free_bumps + blocked_heading == chances  # p_bump 1.0 takes every chance
-    assert resumed / free_bumps > 0.95
+    assert resumed / free_bumps > 0.95  # p_repeat 0.997, so nearly always
 
 
 def test_side_mode_p_bump_scales_blocked_share():
@@ -331,3 +331,13 @@ def test_common_swap_scores_runs_on_the_same_swaps(habit_dir, tmp_path):
     for d in (habit_dir.name, "weak"):  # same swaps whatever the run's data or history length
         assert a[-1][f"{d}/n"] == b[-1][f"{d}/n"] > 20
         assert a[-1][f"{d}/blocked_share"] == b[-1][f"{d}/blocked_share"]
+
+
+def test_effective_repeat_stat():
+    """Habit datasets record P(a_t == a_{t-1}) over moving steps, overall and with the heading free."""
+    spec = G.PushSpec(policy="habit", p_repeat=0.9, p_bump=0.3, bump_mode="side")
+    r, _ = spec.rollout(spec.sample_layouts(np.random.default_rng(0), 40), np.random.default_rng(1))
+    st = G.effective_repeat(r)
+    assert 0.8 < st["heading_free"] <= 1.0 and 0.4 < st["all"] < st["heading_free"]
+    assert "effective_repeat" in spec.data_stats(r, {"config": np.zeros(0, np.int64)})
+    assert "effective_repeat" not in G.PushSpec().data_stats(r, {"config": np.zeros(0, np.int64)})
