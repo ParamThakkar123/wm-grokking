@@ -12,4 +12,5 @@ python -m wm_grokking.appendix_results || exit 1
 python -m wm_grokking.paper_results || exit 1
 python -m wm_grokking.axis_results || exit 1
 python -m wm_grokking.overview_figure || exit 1
+python -m wm_grokking.measure_planning --runs results/runs --out results/paper || exit 1
 cd paper && latexmk -pdf -interaction=nonstopmode -halt-on-error main.tex > /dev/null && echo "paper built: paper/main.pdf"

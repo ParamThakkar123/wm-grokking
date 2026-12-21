@@ -32,6 +32,7 @@
 \input{../results/paper/numbers.tex}
 \input{../results/paper/appendix.tex}
 \input{../results/paper/tf_numbers.tex}
+\input{../results/paper/measures.tex}
 \input{../results/axes/axes.tex} % E1-E3 (python -m wm_grokking.axis_results)
 % E2/E3 tables: \axm{WdZeroWeak}{Switch} is \WdZeroWeakSwitch; \axr adds the seed range.
 \newcommand{\axm}[2]{\csname #1#2\endcsname}
@@ -417,6 +418,15 @@ separately from swaps that do: averaging them hides a blocked-move failure behin
 good overall number. Second, the collector's coverage matters more than its habit
 for planning: a collector that never bumps into obstacles gives the model no example
 of a blocked move at all.
+
+We also checked which training-time measure follows planning success. Over the
+\MeasNRuns{} runs with $K=4$ (\MeasNCheckpoints{} checkpoints from step \MeasMinStep), held-out
+accuracy has Spearman correlation \MeasHeldOutRho{} with planning success pooled over runs
+and \MeasHeldOutMedianRho{} within runs; blocked swaps on the shared sets have
+\MeasSharedBlockedRho{} pooled and \MeasSharedBlockedMedianRho{} within runs. No measure tracks
+planning closely: where held-out accuracy is at least \MeasHigh\%, planning ranges from
+\MeasHeldOutPlanMin\% to \MeasHeldOutPlanMax\%, and where shared blocked accuracy is, from
+\MeasSharedBlockedPlanMin\% to \MeasSharedBlockedPlanMax\%.
 
 \section{Limitations}
 One environment, small and fully observable, with exact discrete rules; the model
