@@ -4,7 +4,7 @@ Written 22 Dec 2026. Sources:
 - The five survey notes of 21 Dec in `research_notes/World model grokking research gaps/` (kept outside the repo): `blogs_and_roadmaps.md`, `action_faithfulness_counterfactuals.md`, `prediction_vs_planning.md`, `data_collection_coverage.md`, `training_dynamics_rare_transitions.md`.
 - The overnight plan `docs/superpowers/plans/2026-12-21-overnight-diagnostics.md`, its task reports, and PRs #22-#24.
 
-Most 2026 papers below were read as abstracts or targeted full-text passages, not cover to cover; `docs/related_work_notes.md` gives the reading status of each. Results marked *preliminary* come from task reports of branches still in review.
+Most 2026 papers below were read as abstracts or targeted full-text passages, not cover to cover; `docs/related_work_notes.md` gives the reading status of each. Results marked *preliminary* are from one seed on the local CPU (PRs #25-#28).
 
 ## What the survey found, in one paragraph
 
@@ -19,7 +19,7 @@ Ranked by fit to this paper, then by how little work exists. Each gap gives what
 - **What.** The collector bumps only when the move in the current heading is blocked (`can_bump ... prev not in moving` in `generate.py`, in both repeat and turn modes). The swap probe keeps a blocked swap only where the heading move is free. A model that sees the heading (K >= 2) can learn "heading blocked, so nothing happens", a cue that is perfectly predictive in training and absent in the probe. A K=1 model cannot see the heading. This is the survey's candidate explanation of the residual K=4 vs K=1 gap that the paper leaves open (Variant C: turn K=4 82% and 89% vs turn K=1 96% and 92%).
 - **Why it matters.** It is the paper's one open mechanism. More widely, any agent's data ties "nothing happens" (collisions, failed grasps, blocked moves) to the contexts where the collector failed; a world model with history may then learn the failure only in those contexts, which is what a planner exploring new contexts breaks.
 - **Closest.** Copycat and past-motion dropout in imitation (ChauffeurNet 1812.03079; keyframes 2106.06452); visual inertia in CoCo (2608.04653); driving forecasters use the action least where history determines it and leave history-consistent interventions open (2611.24840); AnyGoal (2610.26844) on expert state-action correlations in finished models. No paper manipulates such a co-occurrence and measures time to learn.
-- **Test.** A data audit (share of blocked moves with the heading blocked); blocked swaps drawn where the heading is blocked; still-context scoring; an error taxonomy (habit / through / other); a collector that also bumps with the heading free ("side bumps"); a K sweep (H1 predicts K=2 behaves like K=4). Tasks 4 and 8 implement all of these.
+- **Test.** A data audit (share of blocked moves with the heading blocked); blocked swaps drawn where the heading is blocked; still-context scoring; an error taxonomy (habit / through / other); a collector that also bumps with the heading free ("side bumps"); a K sweep (H1 predicts K=2 behaves like K=4). Tasks 4 and 8 implement all of these. So far (#25, preliminary), blocked swaps fail whenever the context frames show no motion, the bump context included. That fits a learned motion prior as well as H1. The side-bump runs (#28) are meant to tell the two apart.
 
 ### 2. Which transition classes explain the planning lag over training
 
@@ -96,58 +96,98 @@ Ranked by fit to this paper, then by how little work exists. Each gap gives what
 
 ## Implemented on 21-22 Dec
 
-One branch and PR per task, each off `main` at `272cba7`. Tasks 3, 4, 5 and 8 are still in review; their numbers are preliminary.
+One branch and PR per task, each off `main` at `272cba7`. All seven PRs are open on ParamThakkar123/wm-grokking (#22-#28). The numbers below are the reviewed ones from the PR bodies and comments. Results for Tasks 3, 4 and 8 come from one seed on the local CPU and are preliminary.
 
-### Task 7: related work and framing (PR #22, `jay/paper-related-work`)
+### Task 7: related work and framing ([PR #22](https://github.com/ParamThakkar123/wm-grokking/pull/22), `jay/paper-related-work`)
 
-Twelve 2026 papers added to `refs.bib`, each checked against arXiv, and the planning claim reframed: the contributions bullet now says we follow the known gap between accuracy and planning over from-scratch training, with rare transitions learned late, such as blocked moves, a likely cause. Sec. 4.3 is retitled "Planning lags held-out accuracy"; the paper builds with Tectonic and the main text ends on page 7.
+PR #22 adds twelve 2026 papers to `refs.bib`, each checked against arXiv, and reframes the planning claim. The contributions bullet now says we follow the known gap between accuracy and planning over from-scratch training, and that rare transitions learned late, such as blocked moves, are a likely cause. Sec. 4.3 is retitled "Planning lags held-out accuracy". The paper builds with Tectonic, and the main text ends on page 7.
 
-### Task 1: which training-time measure tracks planning (PR #23, `jay/measure-planning`)
+### Task 1: which training-time measure tracks planning ([PR #23](https://github.com/ParamThakkar123/wm-grokking/pull/23), `jay/measure-planning`)
 
-No measure is a usable stand-in for planning (36 CNN K=4 runs, 703 checkpoints from step 1000). Held-out accuracy is >= 98% at 696 of 703 checkpoints, where planning ranges from 4% to 100% (Spearman 0.58 pooled, 0.64 within runs); shared blocked swaps correlate as well within runs (0.62) but not across runs (0.20), and training step alone gives 0.50 within runs. The paper now says swaps measure whether the model reads the action, which a planner needs, rather than that they predict planning.
+No measure is a usable stand-in for planning (36 CNN K=4 runs, 703 checkpoints from step 1000).
+- Held-out accuracy is ≥98% at 696 of the 703 checkpoints, where planning ranges from 4% to 100%. Its Spearman ρ is 0.58 pooled and 0.64 within runs.
+- Shared blocked swaps correlate as well within runs (0.62) but not across runs (0.20).
+- Training step alone gives 0.50 within runs.
 
-### Task 2: planning with the exact rule made wrong on one class (PR #24, `jay/false-path`)
+The paper now says swaps measure whether the model reads the action, which a planner needs. It no longer suggests that they predict planning.
 
-On the 200 paper levels with 3 seeds, permissive errors on blocked moves are cheap and errors that remove real moves are expensive: success at q = 0.1 / 0.3 / 1 is 96 / 91 / 74% for walking through walls, 100 / 98 / 94% for pushing through walls, 78 / 42 / 0% for stalled pushes, and 70 / 19 / 0% for any stalled move. (1−q)^M is a valid lower bound but far from tight (largest gap 92 points, through walls), because BFS returns the first shortest imagined plan and a wall path only matters where it is as short as the real one.
+### Task 2: planning with the exact rule made wrong on one class ([PR #24](https://github.com/ParamThakkar123/wm-grokking/pull/24), `jay/false-path`)
 
-### Task 3: per-transition-class planning audit (`jay/plan-diag`, in review)
+On the 200 paper levels with 3 seeds, permissive errors on blocked moves are cheap, and errors that remove real moves are expensive. Success at q = 0.1 / 0.3 / 1:
+- walking through walls: 96 / 91 / 74%;
+- pushing through walls: 100 / 98 / 94%;
+- stalled pushes: 78 / 42 / 0%;
+- any stalled move: 70 / 19 / 0%.
 
-`python -m wm_grokking.plan_diag` scores every BFS query of a checkpoint against the exact rule by class (walk, push, blocked_wall, blocked_box, invalid), records the class of the first wrong transition of each failed plan and per-class exploit ratios, and replans with the true rule on one class at a time. *Preliminary*, one checkpoint (turn r0.5 K=4 CPU run, step 1518, 50 levels): planning 16%; blocked moves are predicted to change the grid on 62% (wall) and 97% (box) of their queries, against error rates of 0% for walks and 3% for pushes; every failed plan first goes wrong on a blocked box move; fixing blocked moves restores 100%, fixing pushes or walks does not (12%, 16%).
+(1−q)^M is a valid lower bound but far from tight: the largest gap is 92 points, for walking through walls. The reason is that BFS returns the first shortest imagined plan, so a wall path only matters where it is as short as the real one.
 
-<!-- RESULTS PENDING: task 3 -->
+### Task 3: which transition errors break planning ([PR #26](https://github.com/ParamThakkar123/wm-grokking/pull/26), `jay/plan-diag`)
 
-### Task 4: what the K=4 blocked-move residual is (`jay/blocked-diag`, in review)
+`python -m wm_grokking.plan_diag` classifies every query BFS makes with the exact rule: walk, push, wall-blocked, box-blocked, edge or invalid. For each checkpoint it reports:
+- the model's error rate per class;
+- for each failed plan, the class of the first wrong step;
+- planning success after re-planning with the true rule on one class (or on all blocked classes);
+- per-class exploit ratios, measured on plans as the planner imagined them.
 
-`python -m wm_grokking.blocked_diag` splits blocked-swap errors into habit / through-the-obstacle / other, scores them with a still context, scores blocked swaps drawn where the heading is blocked, and audits the training data; `jobs/gpu_ksweep.jsonl` adds K=2 and K=8. The audit holds as H1 assumes: in all four habit datasets every blocked training transition has the heading blocked (blocked share 10.1-10.9%). *Preliminary* scoring of the two turn-data K=4 CPU runs (up to step 3758): blocked-swap errors are "other", never the habit and almost never "through"; with a still context, ordinary blocked swaps fail much more (r0.5: 2-41% vs 82-96% with the real context) while heading-blocked swaps hold up better late in training, consistent with H1. There is no K=1 comparison yet, so "K=4 near K=1 on heading-blocked swaps" is untested.
+Planning is still-context, as in `analyze.py`. The first result is one local CPU checkpoint (r0.5 turn K=4, step 1518, 50 levels):
+- Planning success is 16%, and every failed plan first goes wrong on a blocked box move.
+- Error rates are 62% on wall-blocked queries, 97% on box-blocked queries and 0% on walks.
+- Fixing blocked moves alone restores 100%. Fixing pushes (12%) or walks (16%) does not.
 
-<!-- RESULTS PENDING: task 4 -->
+More local checkpoints of the two 8k CPU runs are being scored now. They will be posted as a comment on #26.
 
-### Task 5: training-side fixes scored with swaps (`jay/interventions`, in review)
+### Task 4: what the blocked-move residual depends on ([PR #25](https://github.com/ParamThakkar123/wm-grokking/pull/25), `jay/blocked-diag`)
 
-New training flags `--action-dropout p` (the action becomes the "none" index) and `--relabel q` (a random action with targets from the exact rule, history kept real), and `--guidance w` in `common_swap` (logits = l_none + w (l_a − l_none)). Defaults are bit-identical to the old code (same losses and weight hashes). Only 50-step smoke runs exist, which prove the plumbing and nothing else; the 3k CPU pilots were not run.
+`python -m wm_grokking.blocked_diag` counts each blocked swap as correct, habit, through or other. It scores heading-blocked swaps, and it scores the same frame and move under counterfactual contexts:
+- `still`: the frame repeated, no past action;
+- `free`: the previous frame shows a free step arriving;
+- `bump`: real history, then the current frame repeated after a blocked move.
 
-<!-- RESULTS PENDING: task 5 -->
+It also scores a two-blocked-moves geometry control and audits the data.
 
-### Task 8: side bumps, the causal test of H1 (`jay/side-bumps`, in review)
+The audit confirms H1's premise. In all four habit datasets, every blocked training transition has the heading blocked, while every blocked swap in the probe has the heading free.
 
-`--bump-mode side` also bumps when the heading is free, without changing the heading. Data generated: `push_r0.5_b0.26_side` (blocked share 10.55%) and `push_r0.997_b0.19_side` (11.00%), with about 75% of blocked moves having the heading free (the target of 0.3-0.7 heading-blocked was missed: 0.26 and 0.25). Review found a confound at p_repeat 0.997: leaving a free heading is a bump 97.4% of the time, so K=4 can pass blocked swaps from action history; r0.5 is the primary test, and at 0.997 the K=4 − K=1 gap must be read with moving swaps. No runs yet.
+Preliminary results (one seed; the two local K=4 runs to step 3758 and the K=2/K=8 runs to 3k steps):
+- **No habit or through errors.** Blocked errors are never the habit and almost never through the obstacle.
+- **The context frames decide.** With a real or `free` context, blocked swaps score 0.8–0.98 late in training. With no motion in the frames they score 0.1–0.4. Moving swaps stay at 1.00 in every context.
+- **The bump context fails too.** On the rescored last checkpoints, ordinary blocked swaps after a bump drop to 0.22–0.33, the same as `still` or below it. Heading-blocked swaps after a bump stay higher in three of four runs. In the turn data the policy always moves after a bump.
+- **Geometry and K ruled out.** The geometry control tracks ordinary blocked accuracy, and K=2, 4 and 8 are similar.
 
-<!-- RESULTS PENDING: task 8 -->
+Reading after review: this fits a learned motion prior ("after a bump, or with no motion in the frames, the agent moves") rather than a rule read from the walls. It does not yet separate that prior from H1's "heading blocked, so nothing happens". The first reading, which took the still-context drop as evidence about the heading, overclaimed: the still context equals the episode-start context. The K=1 vs K=4 comparison on heading-blocked swaps needs the K=1 checkpoints on the GPU machine.
+
+### Task 5: training-side fixes ([PR #27](https://github.com/ParamThakkar123/wm-grokking/pull/27), `jay/interventions`)
+
+PR #27 adds three flags:
+- `--action-dropout p`: the current action becomes the "none" token, so the "none" branch learns the history-only (habit) prediction. CNN and Push-world only.
+- `--relabel p`: a random action, with the target taken from the exact rule.
+- `common_swap --guidance w`: logits are `l_none + w·(l_a − l_none)`.
+
+With the flags off, training is bit-identical to `main`. There are no results yet. The 3k CPU pilots on r0.997_b0.5 are queued on the laptop behind other runs, and their results will be posted as a comment on #27. The 50-step smoke runs only show the plumbing.
+
+### Task 8: side bumps, the causal test of H1 ([PR #28](https://github.com/ParamThakkar123/wm-grokking/pull/28), `jay/side-bumps`)
+
+`--bump-mode side` also bumps into a blocked side cell while the heading is free. Two datasets were generated:
+- `push_r0.5_b0.26_side`: blocked share 10.6%, of which 0.26 have the heading blocked.
+- `push_r0.997_b0.19_side`: blocked share 11.0%, of which 0.25 have the heading blocked.
+
+About 75% of blocked moves now have the heading free.
+
+r0.5 is the primary test. At p_repeat 0.997, a move away from a free heading is a bump 97.4% of the time, which creates a shortcut readable from action history. So at 0.997 the K4−K1 gap must be read together with moving swaps.
+
+Side data also weakens the habit overall: the effective repeat rate is 0.374 (side) vs 0.424 (turn) at r0.5, and 0.752 vs 0.860 at r0.997. It is identical on free-heading steps. No results yet. The r0.5 K4/K1 CPU pair is training on the laptop, and its results will be posted as a comment on #28.
 
 ## GPU jobs for Param
 
-The job files live on their PR branches, not on `main`; merge or check out the branch first. All use `runq` with the gate settings (20k steps, planning 50 levels): `python -m wm_grokking.runq <file> --device cuda`. Cost estimate: the seven E1 GPU runs took about 3 h on the RTX 3050 on 17 Dec, so roughly 25-30 min per job; K=8 jobs will be slower.
+The job files are on the PR branches, not on `main`: check out or merge the PR first. All use `runq` with the gate settings (20k steps, planning 50 levels): `python -m wm_grokking.runq <file> --device cuda`. Cost estimate: the seven E1 GPU runs took about 3 h on the RTX 3050 on 17 Dec, so a job takes roughly 25–30 min. K=8 jobs will be slower.
 
-| File (branch) | Jobs | Answers | Rough cost |
+| File (PR, branch) | Jobs | Answers | Rough cost |
 |---|---|---|---|
-| `jobs/gpu_side.jsonl` (`jay/side-bumps`, Task 8) | 12: K ∈ {1, 4} × p_repeat {0.5, 0.997} × seeds 0-2 on side-bump data | H1: does the K=4 − K=1 blocked-swap gap close when blocked moves also occur with the heading free? | ~5-6 h, plus `scripts/gen_side_data.sh` for the data |
-| `jobs/gpu_ksweep.jsonl` (`jay/blocked-diag`, Task 4) | 18: K ∈ {2, 8} × seeds 0-2 × three datasets (repeat r0.5, repeat r0.997, turn r0.5); names end in `_ks` | Does K=2 behave like K=4 (H1, H2) or fall between K=1 and K=4 (input-pattern sparsity)? Does K=8 lag more? | ~8-9 h |
-| `scripts/plan_diag_all.sh` (`jay/plan-diag`, Task 3) | per-class planning audit of every `gate_cnn_*_K4_*` run, every 3rd checkpoint (`EVERY=1` for all) | Which class's errors explain planning at each checkpoint, and does the lag follow blocked moves in the bump data too? | unknown on GPU; about 9 min per checkpoint on CPU, ~430 checkpoints at `EVERY=3` is ~65 CPU-hours. Time one checkpoint first |
-| `jobs/gpu_fixes.jsonl` (`jay/interventions`, Task 5) | 12: action dropout 0.2 and relabel 0.25 × p_repeat {0.5, 0.997} × seeds 0-2 | Do these fixes shorten the habit phase or bring blocked moves earlier? Then `common_swap`, and `--guidance 2` on the dropout runs | ~5-6 h |
+| `jobs/gpu_side.jsonl` ([#28](https://github.com/ParamThakkar123/wm-grokking/pull/28), `jay/side-bumps`) | 12: K ∈ {1, 4} × p_repeat {0.5, 0.997} × seeds 0–2 on side-bump data | H1: does the K=4 − K=1 blocked-swap gap close when blocked moves also occur with the heading free? | ~5–6 h, plus `scripts/gen_side_data.sh` for the data |
+| `jobs/gpu_ksweep.jsonl` ([#25](https://github.com/ParamThakkar123/wm-grokking/pull/25), `jay/blocked-diag`) | 18: K ∈ {2, 8} × seeds 0–2 × three datasets (repeat r0.5, repeat r0.997, turn r0.5); names end in `_ks` | Is there a K trend over 3 seeds and 20k steps? (Locally, K=2/4/8 look similar.) Then score the K=1 and K=4 runs with `blocked_diag` for the K=1 vs K=4 comparison on heading-blocked swaps | ~8–9 h |
+| `scripts/plan_diag_all.sh` ([#26](https://github.com/ParamThakkar123/wm-grokking/pull/26), `jay/plan-diag`) | Per-class planning audit of every `gate_cnn_*_K4_*` run, every 3rd checkpoint (`EVERY=1` for all); a failed run is logged and skipped | Which class's errors explain planning at each checkpoint, and does the lag follow blocked moves in the bump data too? | Unknown on GPU. On CPU it is about 9 min per checkpoint, so ~430 checkpoints is ~65 CPU-hours. Time one checkpoint first |
+| `jobs/gpu_fixes.jsonl` ([#27](https://github.com/ParamThakkar123/wm-grokking/pull/27), `jay/interventions`) | 12: action dropout 0.2 and relabel 0.25 × p_repeat {0.5, 0.997} × seeds 0–2 | Do these fixes shorten the habit phase or bring blocked moves earlier? Score with `common_swap` against the paper's baseline runs, and with `--guidance 2` on the dropout runs | ~5–6 h |
 
-The `plan_diag_all.sh` description above is the reviewed version (`EVERY`, failed runs skipped and listed), which is not yet committed on `jay/plan-diag`.
-
-**Order.** Run `gpu_side.jsonl` first, its r0.5 rows before the r0.997 ones: it is the decisive test of the paper's one open mechanism, and r0.5 is the clean case. Then `gpu_ksweep.jsonl`, which tests the same mechanism from the K side. Start `plan_diag_all.sh` after timing one checkpoint; most of its time is Python BFS, so it can run on the CPU beside the GPU queue. `gpu_fixes.jsonl` last: it gives a mitigation result, which the paper needs least before 8 Jan. Scoring the side and K-sweep runs needs `blocked_diag` (Task 4) merged.
+**Order.** Run `gpu_side.jsonl` first, its r0.5 rows before the r0.997 ones: it is the decisive test of the paper's one open mechanism, and r0.5 is the clean case. Then `gpu_ksweep.jsonl`, which tests the same mechanism from the K side. Start `plan_diag_all.sh` after timing one checkpoint; most of its time is Python BFS, so it can run on the CPU beside the GPU queue. `gpu_fixes.jsonl` last: it gives a mitigation result, which the paper needs least before 8 Jan. Scoring the side and K-sweep runs needs `blocked_diag` (#25) on the same checkout.
 
 ## Later papers
 

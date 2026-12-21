@@ -124,37 +124,46 @@ Newest entries at the bottom. Times are IST. Each entry: what ran, the result, a
   - **Reading:** wrongly permissive errors on blocked moves are cheap. BFS returns the first shortest imagined plan, so a wall path only matters where it is as short as the real one. Errors that remove real moves are expensive.
   - This is the opposite of the survey's expectation that a small error rate on a rare class breaks planning. The appendix says so and leaves the no-bump models' failure to the per-class audit (Task 3).
   - Code review caught two bugs, now fixed and rerun: stale-result reuse, and a `push_blocked` edit that deleted boxes.
-- **Task 3, per-transition-class planning audit** (`jay/plan-diag`, in review). *Preliminary.* `plan_diag` scores every BFS query against the exact rule by class (walk, push, blocked_wall, blocked_box, invalid). It records the first wrong transition of failed plans and per-class exploit ratios, and replans with the true rule on one class at a time. One checkpoint so far: `gate_cnn_r0.5_b1.0turn_K4_n1000_wd0.1_8k` at step 1518, CPU, 50 levels, 564 s.
+- **Task 3, per-transition-class planning audit** ([PR #26](https://github.com/ParamThakkar123/wm-grokking/pull/26), `jay/plan-diag`). *Preliminary.* `plan_diag` scores every BFS query against the exact rule by class (walk, push, wall-blocked, box-blocked, edge, invalid). It records the first wrong transition of failed plans and per-class exploit ratios, and replans with the true rule on one class at a time. One checkpoint so far: `gate_cnn_r0.5_b1.0turn_K4_n1000_wd0.1_8k` at step 1518, CPU, 50 levels, 564 s.
   - Planning is 16%. Plans were found for every level; 42 levels failed.
   - Query error by class: walk 0% (11,792 queries), push 3% (703), blocked_wall 62% (2,747, all permissive), blocked_box 97% (214, all permissive). There were 1,560 invalid-grid queries, and 45% of them were predicted to change.
   - Every failed plan first goes wrong on a blocked box move.
   - Fixing blocked moves (wall and box) restores 100%. Fixing pushes gives 12%, and fixing walks gives 16%.
   - **Reading:** at this checkpoint, blocked-move errors alone explain the planning failure. That is one checkpoint of one run.
   - On a hand-built through-wall model, the old `exploit_ratio` (0.13) hid the exploitation. The per-class `exploit_blocked_wall` (1.42) and `exploit_ratio_failed` (5.86) show it. Full suite on the first commit: 149 passed, 8 skipped.
-
-  <!-- RESULTS PENDING: task 3 -->
-- **Task 4, what the K=4 blocked-move residual is** (`jay/blocked-diag`, in review). *Preliminary.* `blocked_diag` scores each wrong prediction on a blocked swap as following the habit, moving through the obstacle, or other. It scores blocked swaps with a still context and scores blocked swaps drawn where the heading is blocked. It also audits the data. `jobs/gpu_ksweep.jsonl` holds 18 jobs.
+  - Still running: more local checkpoints of the two 8k CPU runs are being scored. The results will go in a comment on #26. Reviews fixed the GPU job size, a misleading `exploit_ratio` (per-class ratios were added) and a crash on runs without `config.json`.
+- **Task 4, what the blocked-move residual depends on** ([PR #25](https://github.com/ParamThakkar123/wm-grokking/pull/25), `jay/blocked-diag`). *Preliminary* (one seed). `blocked_diag` counts each blocked swap as correct, habit, through the obstacle, or other. It scores heading-blocked swaps, and it scores the same frame and move under counterfactual contexts: `still` (the frame repeated), `free` (the previous frame shows a free step arriving) and `bump` (real history, then the frame repeated after a blocked move). It also runs a geometry control (states with at least two blocked moves) and audits the data. `jobs/gpu_ksweep.jsonl` holds 18 jobs.
   - **Data audit (train split, 320,000 transitions each).** Blocked share: 10.9% (r0.5 repeat), 10.5% (r0.997 repeat), 10.1% (r0.5 turn), 10.7% (r0.997 turn). In all four, every blocked transition has the heading blocked. The blocked move repeats the previous move in 100% of cases for repeat data and 0% for turn data. So H1's premise holds.
   - **Scoring of the two turn-data K=4 CPU runs** at steps 1122 / 2053 / 3758, first shared set:
     - r0.5: blocked swaps 82 / 88 / 96% with the real context and 2 / 8 / 41% with a still context. Heading-blocked swaps are 78 / 90 / 94% (real) and 36 / 79 / 92% (still).
     - r0.997: blocked 82 / 95 / 94% (real) and 8 / 30 / 29% (still). Heading-blocked 81 / 90 / 79% (real) and 52 / 73 / 50% (still).
     - Errors are "other", never the habit, and through the obstacle at about 1% or less. Moving swaps with a still context stay at 100% (control).
-  - **Reading:** blocked accuracy depends on the heading in the context, which fits H1. Without a K=1 comparison, the H1 prediction "K=4 near K=1 on heading-blocked swaps" is untested. No swap opposite to the previous move is blocked in this data, so the reverse/turn split is empty.
+  - With a real or `free` context, blocked swaps score 0.8–0.98 late in training. With no motion in the frames they score 0.1–0.4. Moving swaps stay at 1.00 in every context. The geometry control tracks ordinary blocked accuracy, and K=2, 4 and 8 (local 3k runs) are similar.
+  - **Rescored last checkpoints with the fixed `bump` context** (set push_r0.5_b0.5):
 
-  <!-- RESULTS PENDING: task 4 -->
-- **Task 5, training-side fixes** (`jay/interventions`, in review). New flags `--action-dropout p` and `--relabel q` (a random action with targets from the exact rule, history kept real), plus `--guidance w` in `common_swap`. `jobs/gpu_fixes.jsonl` holds 12 jobs.
+    | run | step | blocked | still | free | bump | hb | hb bump |
+    |---|---|---|---|---|---|---|---|
+    | r0.5 turn K2 (3k) | 3000 | 0.98 | 0.33 | 0.90 | 0.33 | 0.96 | 0.90 |
+    | r0.5 turn K8 (3k) | 3000 | 0.94 | 0.36 | 0.85 | 0.22 | 0.93 | 0.79 |
+    | r0.5 turn K4 (8k run) | 3758 | 0.96 | 0.41 | 0.82 | 0.26 | 0.94 | 0.82 |
+    | r0.997 turn K4 (8k run) | 3758 | 0.94 | 0.29 | 0.80 | 0.22 | 0.79 | 0.36 |
+
+    After a bump, ordinary blocked swaps (heading free) fall to 0.22–0.33, the same as `still` or below. Heading-blocked swaps after a bump stay higher in three of four runs. In the turn data the policy always moves after a bump.
+  - **Reading (after review):** this fits a learned motion prior ("with no motion in the frames, or after a bump, the agent moves") rather than a rule read from the walls. It does not yet separate that prior from H1's "heading blocked, so nothing happens".
+    - The first reading, "blocked accuracy depends on the heading", overclaimed: the still context equals the episode-start context.
+    - The K=1 vs K=4 comparison on heading-blocked swaps needs the K=1 checkpoints on the GPU machine.
+    - No swap opposite to the previous move is blocked in this data, so the reverse/turn split is empty.
+    - Code review also fixed the bump context (it was a first-step bump at K≥3) and a batch that stopped on one bad run.
+- **Task 5, training-side fixes** ([PR #27](https://github.com/ParamThakkar123/wm-grokking/pull/27), `jay/interventions`). New flags `--action-dropout p` and `--relabel q` (a random action with targets from the exact rule, history kept real), plus `--guidance w` in `common_swap`. `jobs/gpu_fixes.jsonl` holds 12 jobs.
   - With the flags at 0, a 3-step check gives identical losses and weight hashes to the pre-change code.
   - Only 50-step smoke runs exist, where every swap metric is 0. They prove the plumbing and nothing more.
-  - The 3k CPU pilots were not run (each about 2–3 h on the loaded CPU).
-
-  <!-- RESULTS PENDING: task 5 -->
-- **Task 8, side bumps** (`jay/side-bumps`, in review). `--bump-mode side` also bumps when the heading is free, without changing the heading. The heading then resumes with probability p_repeat. Repeat and turn data stay byte-identical. Generated data (2,500 train layouts × 4 episodes):
+  - Guards added in review: dropout needs a CNN (the transformer embedding has no "none" slot), both flags need Push-world data, and the flag draws use their own generator. 11 tests pass.
+  - Still running: the 3k CPU pilots on r0.997_b0.5 are queued on the laptop behind other runs. Their results will go in a comment on #27. No result yet.
+- **Task 8, side bumps** ([PR #28](https://github.com/ParamThakkar123/wm-grokking/pull/28), `jay/side-bumps`). `--bump-mode side` also bumps when the heading is free, without changing the heading. The heading then resumes with probability p_repeat. Repeat and turn data stay byte-identical. Generated data (2,500 train layouts × 4 episodes):
   - `push_r0.5_b0.26_side`: blocked share 10.55%, heading-blocked share of blocked moves 0.257.
   - `push_r0.997_b0.19_side`: 11.00%, 0.247. The target was 0.3–0.7, missed with a single `p_bump`. About 75% of blocked moves have the heading free, which is what the test needs.
   - **Confound found in review:** at p_repeat 0.997, leaving a free heading is a bump 97.4% of the time, so a K=4 model can pass blocked swaps from action history. At 0.5 the rate is 0.216, near the base rate. **Decision:** r0.5 is the primary H1 test. At 0.997, read K=4 − K=1 together with moving swaps.
   - Effective repeat over moving steps (all / heading free), against turn data: r0.5 is 0.374 / 0.502 vs 0.424 / 0.502, and r0.997 is 0.752 / 0.996 vs 0.860 / 0.996. Side data weakens the habit overall, but not on free-heading steps.
-  - No runs yet. `jobs/side_cpu.jsonl` (four 3k CPU runs) and `jobs/gpu_side.jsonl` (12 GPU jobs) are ready.
-
-  <!-- RESULTS PENDING: task 8 -->
+  - Still running: the r0.5 K4/K1 CPU pair (`jobs/side_cpu.jsonl`) is training on the laptop. Its results will go in a comment on #28. `jobs/gpu_side.jsonl` (12 GPU jobs) is ready. Side runs are kept out of the paper's habit figure (tested).
 - **Full test suite on the overnight branches:** not completed on Tasks 1, 2, 4, 5 and 8. The CPU was shared with training and scoring, so each run was stopped partway or was still running at report time. No failure was seen. Each task's own tests pass. Tasks 1 and 2 change no existing module. Task 5's default path is checked bit-identical. **Decision:** rerun `python -m pytest -q -x` on each branch when the machine is idle, before merging.
-- **GPU jobs for Param** are listed in `docs/notes/research-directions.md`, with order and cost. `gpu_side` comes first (r0.5 rows first), then `gpu_ksweep`, then `plan_diag_all.sh` after timing one checkpoint, then `gpu_fixes`.
+- **GPU jobs for Param** are listed in `docs/notes/research-directions.md`, with order and cost. The job files are on the PR branches (#25–#28), not on `main`. `gpu_side` comes first (r0.5 rows first), then `gpu_ksweep`, then `plan_diag_all.sh` after timing one checkpoint, then `gpu_fixes`.
