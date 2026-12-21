@@ -125,8 +125,10 @@ immovable box, and the correct prediction is that nothing changes.}\label{fig:ov
 \item When the model sees past frames, blocked moves are learned much later than
   other moves, and later with stronger habits, because in the data blocked moves repeat
   the previous move; with one frame they are learned early (Section~\ref{sec:blocked}).
-\item Held-out one-step accuracy does not predict planning: it is near perfect long
-  before planning works, whatever the habit strength (Section~\ref{sec:planning}). The
+\item The training dynamics behind the known gap between accuracy and planning
+  \citep{you2026control,cheung2026fidelity,wang2026drpe}: held-out accuracy is near
+  perfect long before planning works, whatever the habit strength, and rare transitions
+  learned late, such as blocked moves, are the likely cause (Section~\ref{sec:planning}). The
   habit phase and this planning lag also appear in a transformer
   (Appendix~\ref{app:transformer}), and the habit phase and late blocked moves in the
   world model of DreamerV3 (Section~\ref{sec:dreamer}).
@@ -218,7 +220,10 @@ per setting (the seed also picks the 1{,}000 training episodes).
 collector) whose whole next grid is predicted exactly.
 \emph{Swap probe}: at habitual steps ($a_t=a_{t-1}$) of held-out episodes, we keep the
 real context and replace $a_t$ by another move $a'$ whose effect differs from the
-habit's. The model is right if it predicts the effect of $a'$, and \emph{follows the
+habit's. The environment is deterministic and fully observed, so the effect of $a'$
+is fixed by the state and the swap is interventional and counterfactual at once;
+there is no hidden disturbance to infer, unlike in \citet{balestriero2026counterfactual},
+whose correction fails at contacts. The model is right if it predicts the effect of $a'$, and \emph{follows the
 habit} if it predicts the effect of repeating $a_{t-1}$. Swaps where $a'$ changes
 nothing (walking into a wall or an immovable box) are scored apart as \emph{blocked};
 the rest are \emph{moving}. Each model's own held-out data gives a different share of
