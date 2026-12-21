@@ -105,7 +105,8 @@ def test_statistics_skip_nan_and_short_runs(tmp_path):
     _fake(tmp_path, "short", [0.0, 0.1, 0.3, 0.5, 0.7, 0.9], steps=(100, 200, 300, 400, 500, 1000))
     runs, _ = M.collect(tmp_path)
     st = M.statistics(runs)["shared/blocked"]
-    assert st["n"] == 6 and st["n_runs"] == 1  # one point of "short" is in the window: no within-run rho
+    assert st["n"] == 6 and st["n_runs_within"] == 1  # one point of "short" is in the window: no within-run rho
+    assert M.statistics({"a": runs["a"]})["step"]["pooled_rho"] == pytest.approx(1.0)  # baseline: planning rises with step
     assert M.statistics({})["shared/blocked"]["n"] == 0  # empty batch
 
 
@@ -124,7 +125,8 @@ def test_macros_are_letters_only_and_total(tmp_path):
     names = re.findall(r"\\newcommand\{\\(\w+)\}", tex)
     assert names and all(re.fullmatch(r"Meas[A-Za-z]+", n) for n in names)
     assert "\\newcommand{\\MeasSharedBlockedRho}{1.00}" in tex
-    assert "\\newcommand{\\MeasHeldOutRho}{--}" in tex  # constant measure: undefined
+    assert "\\newcommand{\\MeasHeldOutRho}{--}" in tex
+    assert "\\newcommand{\\MeasStepMedianRho}{1.00}" in tex and "\\newcommand{\\MeasStepPlanMin}{--}" in tex  # constant measure: undefined
     assert "\\newcommand{\\MeasNRuns}{1}" in tex
     assert "\\newcommand{\\MeasSharedBlockedPlanMin}{--}" in tex  # never reaches 98%
     assert "\\newcommand{\\MeasHeldOutPlanMin}{10}" in tex and "\\newcommand{\\MeasHeldOutPlanMax}{90}" in tex

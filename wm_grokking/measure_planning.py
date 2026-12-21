@@ -39,10 +39,11 @@ from wm_grokking.summarize import read_jsonl
 NAN = float("nan")
 MIN_STEP = 1000  # statistics use checkpoints from this step on
 HIGH = 0.98  # "near perfect" for the planning range
-MIN_POINTS = 3  # fewest checkpoints for a within-run correlation
+MIN_POINTS = 5  # fewest checkpoints for a within-run correlation
 NEED = ("metrics.jsonl", "analysis.jsonl", "common_swap.jsonl")
 # key: (macro name, table label, accuracy-type). Keys that are not metrics.jsonl names are
-# computed in join_run: shared/* average the two shared swap sets, -loss_cell flips the sign.
+# computed in join_run: shared/* average the two shared swap sets, -loss_cell flips the sign,
+# step is the training step itself (a baseline).
 MEASURES = {
     "test_new/grid_acc": ("HeldOut", "Held-out one-step accuracy", True),
     "test_same/grid_acc": ("SameLayouts", "Held-out, training layouts", True),
@@ -55,6 +56,7 @@ MEASURES = {
     "shared/moving": ("SharedMoving", "Moving swaps, shared sets", True),
     "shared/blocked": ("SharedBlocked", "Blocked swaps, shared sets", True),
     "-loss_cell": ("NegLoss", "Negative cell loss", False),
+    "step": ("Step", "Training step (baseline)", False),
 }
 
 
@@ -88,6 +90,8 @@ def join_run(run: Path) -> list[dict]:
         for key in MEASURES:
             if key.startswith("shared/"):
                 row[key] = _shared(sw, key.split("/")[1] + ("_swap_acc" if key.endswith("moving") else "_acc"))
+            elif key == "step":
+                row[key] = a["step"]
             elif key == "-loss_cell":
                 row[key] = -_num(ev, "loss_cell")
             else:
@@ -134,21 +138,25 @@ def _points(rows: list[dict], key: str, plan: str, min_step: int) -> tuple[np.nd
     return x, y
 
 
+def _pool(pts: list[tuple[np.ndarray, np.ndarray]]) -> tuple[np.ndarray, np.ndarray]:
+    return (np.concatenate([p[0] for p in pts]), np.concatenate([p[1] for p in pts])) if pts else (np.array([]),) * 2
+
+
 def statistics(runs: dict[str, list[dict]], min_step: int = MIN_STEP) -> dict[str, dict]:
     """Per measure: pooled and median within-run rho with planning success, the planning
     range where an accuracy-type measure is >= HIGH, and the counts behind them."""
     out = {}
     for key, (_, _, acc) in MEASURES.items():
-        x, y = (np.concatenate(v) for v in zip(*[_points(r, key, "plan_success", min_step)
-                                                  for r in runs.values()])) if runs else (np.array([]),) * 2
-        within = [spearman(*_points(r, key, "plan_success", min_step)) for r in runs.values()
-                  if len(_points(r, key, "plan_success", min_step)[0]) >= MIN_POINTS]
+        pts = [_points(r, key, "plan_success", min_step) for r in runs.values()]
+        p200 = [_points(r, key, "plan_success_p200", min_step) for r in runs.values()]
+        x, y = _pool(pts)
+        x2, y2 = _pool(p200)
+        within = [spearman(*p) for p in pts if len(p[0]) >= MIN_POINTS]
         within = [v for v in within if not math.isnan(v)]
-        x2, y2 = (np.concatenate(v) for v in zip(*[_points(r, key, "plan_success_p200", min_step)
-                                                    for r in runs.values()])) if runs else (np.array([]),) * 2
         high = y[x >= HIGH] if acc else np.array([])
         out[key] = {"pooled_rho": spearman(x, y), "median_rho": float(np.median(within)) if within else NAN,
-                    "pooled_rho_p200": spearman(x2, y2), "n": len(x), "n_p200": len(x2), "n_runs": len(within),
+                    "pooled_rho_p200": spearman(x2, y2), "n": len(x), "n_p200": len(x2),
+                    "n_runs_within": len(within),
                     "plan_min": float(high.min()) if len(high) else NAN,
                     "plan_max": float(high.max()) if len(high) else NAN, "n_high": len(high)}
     return out
@@ -182,7 +190,7 @@ def macros(stats: dict[str, dict], n_runs: int, n_checkpoints: int = 0) -> str:
 
 def table(stats: dict[str, dict]) -> str:
     head = (r"\begin{tabular}{lrrr}\toprule" "\n"
-            r"Measure & pooled $\rho$ & within-run $\rho$ & planning when $\geq 98\%$ (\%)\\" "\n\\midrule")
+            f"Measure & pooled $\\rho$ & within-run $\\rho$ & planning when $\\geq {pct(HIGH)}\\%$ (\\%)\\\\" "\n\\midrule")
     body = []
     for key, (_, label, acc) in MEASURES.items():
         s = stats[key]
