@@ -1,0 +1,21 @@
+# Effective repeat P(a_t == a_{t-1}) over moving steps (all / heading free), measured on train:
+# r0.5 side 0.374 / 0.502 vs turn 0.424 / 0.502; r0.997 side 0.752 / 0.996 vs turn 0.860 / 0.996.
+# So the habit is weaker overall (side bumps resume the heading only with probability p_repeat), not on free-heading steps.
+# CAUTION (review): at p_repeat 0.997 the side data reverses the confound: leaving a free heading is a bump
+# 97.4% of the time (~8k blocked vs ~210 moving examples), so K=4 can pass blocked swaps from action history.
+# p_repeat 0.5 (0.216, near base rate) is the primary H1 test. At 0.997 read K4-K1 only together with
+# moving_swap_acc (blocked up, moving flat or down = shortcut, not H1). Side data also weakens the habit
+# (repeat rate -9 pts at 0.997, -4.5 at 0.5 vs turn), so cross-dataset gap comparisons mix that in.
+# H1 side bumps on a GPU: python -m wm_grokking.runq jobs/gpu_side.jsonl --device cuda  (data: scripts/gen_side_data.sh)
+{"name": "gate_cnn_r0.5_b0.26side_K1_n1000_wd0.1", "data": "data/habit/push_r0.5_b0.26_side", "history": 1, "seed": 0, "planning": 50, "args": ["--steps", "20000"]}
+{"name": "gate_cnn_r0.5_b0.26side_K1_n1000_wd0.1_s1", "data": "data/habit/push_r0.5_b0.26_side", "history": 1, "seed": 1, "planning": 50, "args": ["--steps", "20000"]}
+{"name": "gate_cnn_r0.5_b0.26side_K1_n1000_wd0.1_s2", "data": "data/habit/push_r0.5_b0.26_side", "history": 1, "seed": 2, "planning": 50, "args": ["--steps", "20000"]}
+{"name": "gate_cnn_r0.5_b0.26side_K4_n1000_wd0.1", "data": "data/habit/push_r0.5_b0.26_side", "history": 4, "seed": 0, "planning": 50, "args": ["--steps", "20000"]}
+{"name": "gate_cnn_r0.5_b0.26side_K4_n1000_wd0.1_s1", "data": "data/habit/push_r0.5_b0.26_side", "history": 4, "seed": 1, "planning": 50, "args": ["--steps", "20000"]}
+{"name": "gate_cnn_r0.5_b0.26side_K4_n1000_wd0.1_s2", "data": "data/habit/push_r0.5_b0.26_side", "history": 4, "seed": 2, "planning": 50, "args": ["--steps", "20000"]}
+{"name": "gate_cnn_r0.997_b0.19side_K1_n1000_wd0.1", "data": "data/habit/push_r0.997_b0.19_side", "history": 1, "seed": 0, "planning": 50, "args": ["--steps", "20000"]}
+{"name": "gate_cnn_r0.997_b0.19side_K1_n1000_wd0.1_s1", "data": "data/habit/push_r0.997_b0.19_side", "history": 1, "seed": 1, "planning": 50, "args": ["--steps", "20000"]}
+{"name": "gate_cnn_r0.997_b0.19side_K1_n1000_wd0.1_s2", "data": "data/habit/push_r0.997_b0.19_side", "history": 1, "seed": 2, "planning": 50, "args": ["--steps", "20000"]}
+{"name": "gate_cnn_r0.997_b0.19side_K4_n1000_wd0.1", "data": "data/habit/push_r0.997_b0.19_side", "history": 4, "seed": 0, "planning": 50, "args": ["--steps", "20000"]}
+{"name": "gate_cnn_r0.997_b0.19side_K4_n1000_wd0.1_s1", "data": "data/habit/push_r0.997_b0.19_side", "history": 4, "seed": 1, "planning": 50, "args": ["--steps", "20000"]}
+{"name": "gate_cnn_r0.997_b0.19side_K4_n1000_wd0.1_s2", "data": "data/habit/push_r0.997_b0.19_side", "history": 4, "seed": 2, "planning": 50, "args": ["--steps", "20000"]}

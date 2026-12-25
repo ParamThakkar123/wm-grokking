@@ -82,6 +82,14 @@ def habit_info(cfg: dict) -> tuple[str | None, float | None]:
     return policy, cfg.get("p_repeat") if policy == "habit" else None
 
 
+def bump_mode_of(cfg: dict) -> str:
+    """bump_mode of a run; older configs lack it, so fall back to the manifest, then "repeat"."""
+    if "bump_mode" in cfg:
+        return cfg["bump_mode"]
+    p = Path(cfg.get("data", "")) / "manifest.json"
+    return json.loads(p.read_text())["spec"].get("bump_mode", "repeat") if p.is_file() else "repeat"
+
+
 def habit_summary(rows: list[dict], thr: float) -> dict:
     steps = [r["step"] for r in rows]
     new, sw, hb = "test_new/grid_acc", "test_new/swap/moving_swap_acc", "test_new/swap/habit_rate"
@@ -144,7 +152,8 @@ def summarise_run(run: Path, fit: float, grok: float, delay_x: float) -> dict | 
         "plan_step": plan_step,
         "final_plan_success": an[-1]["plan_success"] if an else None,
         "final_rollout32": last.get("test_new/rollout_grid_acc@32"),
-        "policy": policy, "p_repeat": p_repeat, "p_bump": cfg.get("p_bump", 0.0), "history": cfg.get("history", 1),
+        "policy": policy, "p_repeat": p_repeat, "p_bump": cfg.get("p_bump", 0.0),
+        "bump_mode": bump_mode_of(cfg), "history": cfg.get("history", 1),
         "past_actions": cfg.get("past_actions", False), **habit,
     }
 
@@ -315,11 +324,17 @@ WD_BLUES = ("#86b6ef", "#2a78d6", "#104281", "#0d366b")  # ordered: light to dar
 INK, GRID = "#52514e", "#e1e0d9"
 
 
-def fig_habit(rows: list[dict], runs_dir: Path, out: Path, curve_run: str | None = None) -> None:
-    """Left: one run's held-out vs swapped-action accuracy. Right: switch delay."""
-    done = [r for r in rows if r["switch_delay"] and r["finished"]]
+def habit_figure_rows(rows: list[dict]) -> list[dict]:
+    """Finished runs with a switch delay; side-bump runs stay out (their own comparison)."""
+    done = [r for r in rows if r["switch_delay"] and r["finished"] and r.get("bump_mode") != "side"]
     if any(r["p_bump"] > 0 for r in done):  # never mix with the pilots, whose data has no blocked moves
         done = [r for r in done if r["p_bump"] > 0]
+    return done
+
+
+def fig_habit(rows: list[dict], runs_dir: Path, out: Path, curve_run: str | None = None) -> None:
+    """Left: one run's held-out vs swapped-action accuracy. Right: switch delay."""
+    done = habit_figure_rows(rows)
     if not done:
         return
     plt = _plt()

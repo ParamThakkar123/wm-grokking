@@ -251,6 +251,19 @@ class LifeSpec:
         }
 
 
+def effective_repeat(r: Rollouts) -> dict:
+    """P(a_t == a_{t-1}) over moving steps t >= 1 not right after a bump: overall,
+    and where the heading move a_{t-1} is still free."""
+    s, a = r.states, r.actions
+    b, t = a.shape
+    moved = (s[:, 1:] != s[:, :-1]).any(axis=(2, 3))
+    cur = s[:, 1:-1].reshape(-1, *s.shape[2:])
+    free = (P.transition(cur, a[:, :-1].reshape(-1)) != cur).any(axis=(1, 2)).reshape(b, t - 1)
+    ok = moved[:, 1:] & moved[:, :-1]  # a_t moves; step t-1 was not a bump
+    same = a[:, 1:] == a[:, :-1]
+    return {"all": round(float(same[ok].mean()), 4), "heading_free": round(float(same[ok & free].mean()), 4)}
+
+
 @dataclass
 class PushSpec:
     size: int = 10
@@ -275,6 +288,13 @@ class PushSpec:
     # so blocked moves occur only off-habit (a_t != a_{t-1}); no bump when no
     # other move is blocked. Tests whether blocked moves are learned late
     # because the data shows them only as repeats.
+    # "side": as "turn", and also, while the heading move still moves the agent,
+    # walk into another blocked move with probability p_bump and keep the
+    # heading (the next step resumes it with probability p_repeat), so blocked moves also occur with the
+    # heading free, as in the swap probe. Caveat: with a strong habit almost every
+    # departure from a free heading is a bump (P(blocked | leaves heading) 0.974 at
+    # p_repeat 0.997, p_bump 0.19; 0.216 at 0.5, p_bump 0.26), so action history can
+    # predict "nothing happens" without the rule; read blocked gains with moving acc.
     bump_mode: str = "repeat"
     # (direction, under_agent, c1, c2); c2 = ANY when c1 is not a box.
     holdout: tuple[tuple[int, int, int, int], ...] = (
@@ -289,8 +309,8 @@ class PushSpec:
     name = "pushworld"
 
     def __post_init__(self) -> None:
-        if self.bump_mode not in ("repeat", "turn"):
-            raise ValueError(f"bump_mode must be 'repeat' or 'turn', got {self.bump_mode!r}")
+        if self.bump_mode not in ("repeat", "turn", "side"):
+            raise ValueError(f"bump_mode must be 'repeat', 'turn' or 'side', got {self.bump_mode!r}")
         self.holdout_enc = np.array([self.encode(np.array(c)) for c in self.holdout], np.int64)
 
     @staticmethod
@@ -377,6 +397,7 @@ class PushSpec:
             prev = -1
             bumped = False  # the last move was a bump: turn now
             for t in range(self.steps):
+                keep_heading = False
                 cfg = P.local_config(np.repeat(s[None], 4, 0), all_a)
                 allowed = all_a[~np.isin(self.encode(cfg), self.holdout_enc)]
                 if len(allowed) == 0:
@@ -393,11 +414,15 @@ class PushSpec:
                     can_bump = (self.p_bump > 0 and not bumped and prev in allowed
                                 and prev not in moving)
                     side = allowed[~np.isin(allowed, moving) & (allowed != prev)]
-                    if self.bump_mode == "turn" and len(side) == 0:
+                    free = (self.bump_mode == "side" and self.p_bump > 0 and not bumped
+                            and prev in moving)  # heading free: a side bump keeps it
+                    can_bump = can_bump or free
+                    if self.bump_mode != "repeat" and len(side) == 0:
                         can_bump = False  # no other blocked move to walk into
                     bumped = bool(can_bump and rng.random() < self.p_bump)
                     if bumped:
                         a = int(prev) if self.bump_mode == "repeat" else int(rng.choice(side))
+                        keep_heading = free
                     elif prev in pool and (rng.random() < self.p_repeat or len(others) == 0):
                         a = int(prev)
                     else:
@@ -408,7 +433,8 @@ class PushSpec:
                         a = int(rng.choice(goal))
                     else:
                         a = int(rng.choice(allowed))
-                prev = a
+                if not keep_heading:
+                    prev = a
                 s = P.transition(s, a)
                 actions[i, t], states[i, t + 1] = a, s
         return Rollouts(states, actions), ok
@@ -447,6 +473,7 @@ class PushSpec:
             "box_onto_target_steps": int(onto.sum()),
             "episodes_solved": int(P.is_solved(train.states).any(1).sum()),
             "distinct_local_configs": int(len(train_keys["config"])),
+            **({"effective_repeat": effective_repeat(train)} if self.policy == "habit" else {}),
         }
 
     def check_holdout(self, keys: dict[str, np.ndarray]) -> list[str]:
@@ -875,9 +902,10 @@ def main(argv: list[str] | None = None) -> None:
                     help="habit policy: probability of repeating the previous move")
     ap.add_argument("--p-bump", type=float, default=0.0,
                     help="habit policy: chance of bumping once into an obstacle ahead before turning")
-    ap.add_argument("--bump-mode", choices=["repeat", "turn"], default="repeat",
-                    help="habit policy: bump by repeating the blocked previous move (repeat) "
-                         "or by walking into a different blocked move (turn)")
+    ap.add_argument("--bump-mode", choices=["repeat", "turn", "side"], default="repeat",
+                    help="habit policy: bump by repeating the blocked previous move (repeat), "
+                         "by walking into a different blocked move (turn), or as turn plus "
+                         "bumps into other blocked moves while the heading is free (side)")
     ap.add_argument("--overwrite", action="store_true")
     args = ap.parse_args(argv)
 
