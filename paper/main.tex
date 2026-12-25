@@ -125,8 +125,11 @@ immovable box, and the correct prediction is that nothing changes.}\label{fig:ov
 \item When the model sees past frames, blocked moves are learned much later than
   other moves, and later with stronger habits, because in the data blocked moves repeat
   the previous move; with one frame they are learned early (Section~\ref{sec:blocked}).
-\item Held-out one-step accuracy does not predict planning: it is near perfect long
-  before planning works, whatever the habit strength (Section~\ref{sec:planning}). The
+\item We follow the known gap between accuracy and planning
+  \citep{you2026control,cheung2026fidelity,wang2026drpe} over training: held-out
+  accuracy is near perfect long before planning works, whatever the habit strength;
+  rare transitions learned late, such as blocked moves, are a likely cause
+  (Section~\ref{sec:planning}). The
   habit phase and this planning lag also appear in a transformer
   (Appendix~\ref{app:transformer}), and the habit phase and late blocked moves in the
   world model of DreamerV3 (Section~\ref{sec:dreamer}).
@@ -142,29 +145,51 @@ immovable box, and the correct prediction is that nothing changes.}\label{fig:ov
 histories can copy the demonstrator's previous action instead of reading the state,
 a failure known in imitation learning as causal confusion or copycat behaviour
 \citep{dehaan2019causal,wen2020copycat}, and an instance of shortcut learning
-\citep{geirhos2020shortcut}. AnyGoal \citep{nam2026anygoal} shows that world models
+\citep{geirhos2020shortcut}; a world model can likewise reproduce the common outcome
+while ignoring the command \citep{yao2026embodied}. CoCo \citep{shi2026coco} traces this
+to visual inertia and tracks zero-action drift over fine-tuning, on MiniGrid data with
+every action at every state (blocked forward moves included). On real driving
+data, where the history largely determines the action, the executed action adds
+little to forecasts, and history-consistent interventions are left open
+\citep{singh2026action}. AnyGoal \citep{nam2026anygoal} shows that world models
 trained on expert rollouts can exploit correlations between states and the actions
 an expert takes, and fail on unseen state--action pairings, across model families; it
 scores finished models. \citet{zhang2026identifiability} construct predictors with
 fixed on-policy error whose counterfactual error grows without bound as the data policy
-becomes deterministic; their analysis concerns trained predictors, not training. We study the same failure over training time and vary the habit directly.
+becomes deterministic. Our ``habit'' is a collector's tendency to repeat its move,
+not an operator's action preference \citep{hang2026habit}. We follow this failure
+over from-scratch training and vary the habit strength.
 
 \paragraph{Action use over training.} CAER \citep{fang2026caer} reweights the
 training loss towards tokens that the action affects, and finds over checkpoints
 that uniform training leads early and action-effect reweighting overtakes it later;
-it does not vary the behaviour policy. SmallWorlds \citep{li2025smallworlds} tests
+it does not vary the behaviour policy. Latent world models turn action-blind under
+distractors while the loss improves, and loss-based checkpoint selection picks them
+\citep{li2026dueling}. Video world models pass through obstacles on most such
+commands \citep{dai2026nope}, as ours do without blocked moves in the data
+(Appendix~\ref{app:nobump}). SmallWorlds \citep{li2025smallworlds} tests
 dynamics understanding in isolated environments with randomly collected data, and
 \citet{kang2025physical} find case-based rather than rule-based generalisation in
 video models. \citet{guo2026cellular} show high per-cell but low rollout accuracy on
 cellular automata, and \citet{shin2026unobserved} study hidden-state tracking in
 video world models.
 
+\paragraph{Prediction error and planning.} Validation error barely
+correlates with control success across seeds and checkpoints, and the lowest-loss
+checkpoint can plan worse \citep{you2026control}; one-step error is uncorrelated with
+planning over checkpoints \citep{cheung2026fidelity}; one mispredicted rare event can break
+planning, and event-level measurement is left open \citep{wang2026drpe}. Planners
+exploit model errors \citep{tian2026roundtrip}, and a consensus of independently
+trained models selects better actions than a single checkpoint \citep{lu2026das}.
+These works compare finished or fine-tuned models, mostly in continuous control; we
+follow one model from scratch under exact rules and can score every error by
+transition class.
+
 \paragraph{Delayed generalisation.} Grokking, generalisation long after fitting,
 has been studied mostly on algorithmic tasks
-\citep{power2022grokking,nanda2023progress,humayun2024grok,kataria2026grokking}. We
-began this project looking for it in world models; Section~\ref{sec:blocked} reports
-the delay we do find, which is shorter and depends on rare transitions rather than
-on memorisation.
+\citep{power2022grokking,nanda2023progress,humayun2024grok,kataria2026grokking}. In
+world models we find a shorter delay (Section~\ref{sec:blocked}) that depends on rare
+transitions rather than on memorisation.
 
 \section{Setup}\label{sec:setup}
 \paragraph{Environment.} Push-world is Sokoban on $10\times10$ grids with two boxes,
@@ -201,7 +226,11 @@ real context and replace $a_t$ by another move $a'$ whose effect differs from th
 habit's. The model is right if it predicts the effect of $a'$, and \emph{follows the
 habit} if it predicts the effect of repeating $a_{t-1}$. Swaps where $a'$ changes
 nothing (walking into a wall or an immovable box) are scored apart as \emph{blocked};
-the rest are \emph{moving}. Each model's own held-out data gives a different share of
+the rest are \emph{moving}. The environment is deterministic and fully observed, so the
+effect of $a'$ is fixed by the state and the swap is interventional and counterfactual
+at once. No hidden disturbance has to be inferred, which matters because the
+counterfactual correction of \citet{balestriero2026counterfactual} fails at contacts,
+and pushes and blocked moves are contacts. Each model's own held-out data gives a different share of
 blocked swaps, so for comparisons across habit strengths every checkpoint is also
 scored on two shared sets of 2{,}048 swaps, drawn from weak-habit ($\prep=0.5$) and
 strong-habit ($\prep=0.997$) held-out data, on layouts that no model trained on; we
@@ -298,7 +327,7 @@ Lines: mean over seeds; bands: range. Dashed: one frame of context ($K=1$).}
 \label{fig:blocked}
 \end{figure}
 
-\subsection{Held-out accuracy does not predict planning}\label{sec:planning}
+\subsection{Planning lags held-out accuracy}\label{sec:planning}
 Held-out accuracy is near perfect long before planning works
 (Figure~\ref{fig:planning}). Over all \NRunsKFour{} runs with $K=4$, at the first
 checkpoint where held-out accuracy reaches 98\%, planning solves
