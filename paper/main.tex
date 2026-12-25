@@ -32,6 +32,7 @@
 \input{../results/paper/numbers.tex}
 \input{../results/paper/appendix.tex}
 \input{../results/paper/tf_numbers.tex}
+\input{../results/paper/measures.tex}
 \input{../results/axes/axes.tex} % E1-E3 (python -m wm_grokking.axis_results)
 % E2/E3 tables: \axm{WdZeroWeak}{Switch} is \WdZeroWeakSwitch; \axr adds the seed range.
 \newcommand{\axm}[2]{\csname #1#2\endcsname}
@@ -440,12 +441,14 @@ one \DreamerWeakSameGrid\%.
 For world models trained on agent data, one-step accuracy on held-out data from the
 same agent is a weak signal: it is high while the model follows the agent's habit,
 and long before rare transitions such as blocked moves are right. Counterfactual
-swaps measure what a planner needs, and are cheap when the simulator is available.
+swaps measure whether the model reads the action, which a planner needs, and are cheap when the simulator is available.
 Two practical points follow from our runs. First, score swaps that change nothing
 separately from swaps that do: averaging them hides a blocked-move failure behind a
 good overall number. Second, the collector's coverage matters more than its habit
 for planning: a collector that never bumps into obstacles gives the model no example
 of a blocked move at all.
+
+We also asked which training-time measure follows planning success, over the \MeasNRuns{} CNN runs with $K=4$ (all data variants, weight decays and data sizes; \MeasNCheckpoints{} checkpoints from step \MeasMinStep; Spearman correlation). None is a usable stand-in. Held-out accuracy is at least \MeasHigh\% at \MeasHeldOutNHigh{} of these checkpoints, where planning ranges from \MeasHeldOutPlanMin\% to \MeasHeldOutPlanMax\%; its correlation with planning (\MeasHeldOutRho{} pooled over runs, \MeasHeldOutMedianRho{} within runs) comes from differences above \MeasHigh\%. Blocked swaps on the shared sets correlate about as well within runs (\MeasSharedBlockedMedianRho) but not across runs (\MeasSharedBlockedRho{} pooled), and where they are at least \MeasHigh\% planning still ranges from \MeasSharedBlockedPlanMin\% to \MeasSharedBlockedPlanMax\%. Training time alone gives \MeasStepMedianRho{} within runs, so most of the within-run agreement is shared progress over training.
 
 \section{Limitations}
 One environment, small and fully observable, with exact discrete rules; the model
