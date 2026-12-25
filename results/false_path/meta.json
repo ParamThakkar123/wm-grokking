@@ -1,0 +1,8 @@
+{
+ "levels": 200,
+ "exclude_data": "data/habit/push_r0.5_b0.5",
+ "max_nodes": 50000,
+ "planning_set": {
+  "seed": 0
+ }
+}
