@@ -192,6 +192,7 @@ def main(argv: list[str] | None = None) -> dict:
     config = {**vars(args), "model": "dreamer3", "env": info.name, "seq_len": L, "lr": args.lr,
               "cell_px": cell_px, "grid_hw": list(grid_hw),
               "policy": spec.get("policy"), "p_repeat": spec.get("p_repeat"), "p_bump": spec.get("p_bump", 0.0),
+              "bump_mode": spec.get("bump_mode", "repeat"),
               "n_train_episodes": int(n_ep), "n_train_transitions": int(n_ep * T)}
     wm = build_world_model(config, info.n_actions, device)
     config["lr"] = float(wm.args.learning_rate)

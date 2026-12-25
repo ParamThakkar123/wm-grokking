@@ -101,8 +101,12 @@ def copy_predictor(info: EnvInfo) -> Predictor:
 
 
 def model_predictor(model: torch.nn.Module, device: torch.device | str,
-                    batch: int = 1024, autocast: bool = False) -> Predictor:
-    """Wrap a model returning ``{"logits", ["reward", "done"]}``; argmax per cell."""
+                    batch: int = 1024, autocast: bool = False, guidance: float = 1.0) -> Predictor:
+    """Wrap a model returning ``{"logits", ["reward", "done"]}``; argmax per cell.
+
+    ``guidance`` w != 1: logits = l_none + w (l_a - l_none), where l_none is the
+    prediction with the action replaced by "none". Reward and done are not guided.
+    """
     device = torch.device(device)
 
     @torch.no_grad()
@@ -116,6 +120,9 @@ def model_predictor(model: torch.nn.Module, device: torch.device | str,
             pt = None if past is None else torch.as_tensor(past[i:i + batch], device=device)
             with torch.autocast(device.type, dtype=torch.bfloat16, enabled=autocast):
                 out = model(st, at, pt)
+                if guidance != 1.0:
+                    l_none = model(st, torch.full_like(at, model.info.n_actions), pt)["logits"].float()
+                    out = {**out, "logits": l_none + guidance * (out["logits"].float() - l_none)}
             grids.append(out["logits"].argmax(-1).to(torch.uint8).cpu().numpy())
             if "reward" in out:
                 rewards.append(out["reward"].float().cpu().numpy())

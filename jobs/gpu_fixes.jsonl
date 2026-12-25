@@ -1,0 +1,14 @@
+# Training-side fixes at the gate settings: python -m wm_grokking.runq jobs/gpu_fixes.jsonl --device cuda
+# Action dropout 0.2 and exact-rule relabelling 0.25 on the weak (r0.5) and strong (r0.997) habit data, 3 seeds.
+{"name": "gate_cnn_r0.5_b0.5_K4_n1000_wd0.1_adrop0.2", "data": "data/habit/push_r0.5_b0.5", "history": 4, "seed": 0, "planning": 50, "args": ["--action-dropout", "0.2"]}
+{"name": "gate_cnn_r0.5_b0.5_K4_n1000_wd0.1_adrop0.2_s1", "data": "data/habit/push_r0.5_b0.5", "history": 4, "seed": 1, "planning": 50, "args": ["--action-dropout", "0.2"]}
+{"name": "gate_cnn_r0.5_b0.5_K4_n1000_wd0.1_adrop0.2_s2", "data": "data/habit/push_r0.5_b0.5", "history": 4, "seed": 2, "planning": 50, "args": ["--action-dropout", "0.2"]}
+{"name": "gate_cnn_r0.5_b0.5_K4_n1000_wd0.1_relabel0.25", "data": "data/habit/push_r0.5_b0.5", "history": 4, "seed": 0, "planning": 50, "args": ["--relabel", "0.25"]}
+{"name": "gate_cnn_r0.5_b0.5_K4_n1000_wd0.1_relabel0.25_s1", "data": "data/habit/push_r0.5_b0.5", "history": 4, "seed": 1, "planning": 50, "args": ["--relabel", "0.25"]}
+{"name": "gate_cnn_r0.5_b0.5_K4_n1000_wd0.1_relabel0.25_s2", "data": "data/habit/push_r0.5_b0.5", "history": 4, "seed": 2, "planning": 50, "args": ["--relabel", "0.25"]}
+{"name": "gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_adrop0.2", "data": "data/habit/push_r0.997_b0.5", "history": 4, "seed": 0, "planning": 50, "args": ["--action-dropout", "0.2"]}
+{"name": "gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_adrop0.2_s1", "data": "data/habit/push_r0.997_b0.5", "history": 4, "seed": 1, "planning": 50, "args": ["--action-dropout", "0.2"]}
+{"name": "gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_adrop0.2_s2", "data": "data/habit/push_r0.997_b0.5", "history": 4, "seed": 2, "planning": 50, "args": ["--action-dropout", "0.2"]}
+{"name": "gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_relabel0.25", "data": "data/habit/push_r0.997_b0.5", "history": 4, "seed": 0, "planning": 50, "args": ["--relabel", "0.25"]}
+{"name": "gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_relabel0.25_s1", "data": "data/habit/push_r0.997_b0.5", "history": 4, "seed": 1, "planning": 50, "args": ["--relabel", "0.25"]}
+{"name": "gate_cnn_r0.997_b0.5_K4_n1000_wd0.1_relabel0.25_s2", "data": "data/habit/push_r0.997_b0.5", "history": 4, "seed": 2, "planning": 50, "args": ["--relabel", "0.25"]}

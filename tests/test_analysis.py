@@ -241,3 +241,20 @@ def test_resume_point_saved_between_evals(push_run, tmp_path, monkeypatch):
             "--steps", "30", "--batch", "8", "--eval-start", "30", "--save-every", "7", "--device", "cpu",
             "--quiet", "--n-train", "4"])
     assert {7, 14, 21, 28, 30} <= set(saved)
+
+
+def test_bump_mode_in_summary_and_habit_figure_rows(tmp_path):
+    runs = tmp_path / "runs"
+    run = _habit_run(runs, "old", 2)  # config without bump_mode, data folder missing
+    assert summarize.summarise_run(run, 0.99, 0.95, 4.0)["bump_mode"] == "repeat"
+    (tmp_path / "d").mkdir()
+    (tmp_path / "d" / "manifest.json").write_text(json.dumps({"spec": {"bump_mode": "turn"}}))
+    assert summarize.bump_mode_of({"data": str(tmp_path / "d")}) == "turn"
+    assert summarize.bump_mode_of({"data": str(tmp_path / "d"), "bump_mode": "side"}) == "side"
+    row = lambda name, bump, mode: {"run": name, "switch_delay": 2.0, "finished": True, "p_bump": bump,  # noqa: E731
+                                    **({"bump_mode": mode} if mode else {})}
+    paper = [row("pilot", 0.0, None), row("rep", 0.5, "repeat"), row("old_rep", 0.5, None), row("turn", 1.0, "turn")]
+    kept = [r["run"] for r in summarize.habit_figure_rows(paper)]
+    assert kept == ["rep", "old_rep", "turn"]  # as before: p_bump > 0 runs only, turn included
+    side = paper + [row("side", 0.19, "side")]
+    assert summarize.habit_figure_rows(side) == summarize.habit_figure_rows(paper)
