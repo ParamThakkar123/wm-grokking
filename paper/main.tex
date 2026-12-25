@@ -147,8 +147,8 @@ immovable box, and the correct prediction is that nothing changes.}\label{fig:ov
 histories can copy the demonstrator's previous action instead of reading the state,
 a failure known in imitation learning as causal confusion or copycat behaviour
 \citep{dehaan2019causal,wen2020copycat}, and an instance of shortcut learning
-\citep{geirhos2020shortcut}; a world model can likewise reproduce the common outcome
-while ignoring the command \citep{yao2026embodied}. CoCo \citep{shi2026coco} traces this
+\citep{geirhos2020shortcut}; a world model trained on demonstrations can likewise predict the usual outcome
+without using the command \citep{yao2026embodied}. CoCo \citep{shi2026coco} traces this
 to visual inertia and tracks zero-action drift over fine-tuning, on MiniGrid data with
 every action at every state (blocked forward moves included). On real driving
 data, where the history largely determines the action, the executed action adds
@@ -166,8 +166,8 @@ over from-scratch training and vary the habit strength.
 training loss towards tokens that the action affects, and finds over checkpoints
 that uniform training leads early and action-effect reweighting overtakes it later;
 it does not vary the behaviour policy. Latent world models turn action-blind under
-distractors while the loss improves, and loss-based checkpoint selection picks them
-\citep{li2026dueling}. Video world models pass through obstacles on most such
+distractors while the loss improves, and validation-loss checkpoint selection picked
+such checkpoints in 17 of 36 Atari runs \citep{li2026dueling}. Video world models pass through obstacles on most such
 commands \citep{dai2026nope}, as ours do without blocked moves in the data
 (Appendix~\ref{app:nobump}). SmallWorlds \citep{li2025smallworlds} tests
 dynamics understanding in isolated environments with randomly collected data, and
@@ -177,7 +177,7 @@ cellular automata, and \citet{shin2026unobserved} study hidden-state tracking in
 video world models.
 
 \paragraph{Prediction error and planning.} Validation error barely
-correlates with control success across seeds and checkpoints, and the lowest-loss
+correlates with control success across seeds, and the lowest-loss
 checkpoint can plan worse \citep{you2026control}; one-step error is uncorrelated with
 planning over checkpoints \citep{cheung2026fidelity}; one mispredicted rare event can break
 planning, and event-level measurement is left open \citep{wang2026drpe}. Planners
