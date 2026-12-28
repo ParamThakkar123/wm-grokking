@@ -1,16 +1,18 @@
 % =====================================================================
-% ICWM style file -- International Conference on World Modeling (ICWM)
-% Version 1.0 (first iteration)
+% ICWM style file -- International Conference on World Models (ICWM)
+% Version 1.1
 %
 % Revised for ICWM by Amir Zadeh.
 %
 % This file is a derivative of the NeurIPS 2025 LaTeX style file
 % (neurips_2025.sty).  The conference name, notice strings, tracks and
 % internal macro names were changed for ICWM; the page geometry, fonts,
-% heading styles, float handling, anonymization and line-number machinery
-% are kept from the NeurIPS style so that the layout is familiar to
-% authors.  Places where ICWM differs from the original are marked
-% "ICWM:" in the comments below.
+% heading styles and float handling are kept from the NeurIPS style so
+% that the layout is familiar to authors.  ICWM review is single-blind,
+% so the anonymized submission mode and its line numbers were removed:
+% the style always produces what the NeurIPS style calls the "final"
+% copy.  Places where ICWM differs from the original are marked "ICWM:"
+% in the comments below.
 %
 % ---------------------------------------------------------------------
 % Original NeurIPS header (retained for attribution):
@@ -37,18 +39,21 @@
 % =====================================================================
 
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{icwm}[2026/12/06 v1.0 ICWM submission/camera-ready style file (revised for ICWM by Amir Zadeh)]
+\ProvidesPackage{icwm}[2026/12/22 v1.1 ICWM style file (revised for ICWM by Amir Zadeh)]
 
-% ICWM: default footer track name, so that [final] works on its own
-% without also passing a track option.  Track options below override it.
-\def\@trackname{\@icwmordinal\ International Conference on World Modeling (ICWM \@icwmyear).}
+% ICWM: review is single-blind and submissions are public, so there is
+% one layout for submissions and camera-ready papers alike.  Author
+% names are always shown; there is no anonymized submission mode and
+% there are no line numbers.
 
-% declare final option, which creates camera-ready copy
-\newif\if@icwmfinal\@icwmfinalfalse
-\DeclareOption{final}{
-  \@icwmfinaltrue
-  \@anonymousfalse
-}
+% ICWM: default footer.  The track options below override it.
+\def\@trackname{\@icwmordinal\ International Conference on World Models (ICWM \@icwmyear).}
+
+% ICWM: "final" and "main" are kept so that documents written for v1.0
+% still compile.  They select the default layout and footer, which is
+% what the style now produces without any option.
+\DeclareOption{final}{}
+\DeclareOption{main}{}
 
 % declare nonatbib option, which does not load natbib in case of
 % package clash (users can pass options to natbib via
@@ -58,45 +63,27 @@
   \@natbibfalse
 }
 
-% declare preprint option, which creates a preprint version ready for
-% upload to, e.g., arXiv
+% declare preprint option, which prints "Preprint." in the footer
+% instead of the conference name
 \newif\if@preprint\@preprintfalse
 \DeclareOption{preprint}{
   \@preprinttrue
-  \@anonymousfalse
 }
 
-% determine the track of the paper in camera-ready mode
-% ICWM: tracks are "main", "position" and the two workshop variants.
+% ICWM: footers for other tracks.  Please refer to the ICWM website
+% (https://icwm.cc) for the calls that are open.
 % (The NeurIPS "dandb" and "creativeai" tracks were removed for the
-% first iteration of ICWM.)
-\newif\if@main\@maintrue
-\DeclareOption{main}{
-  \@maintrue
-  \def\@trackname{\@icwmordinal\ International Conference on World Modeling (ICWM \@icwmyear).}
-}
-\newif\if@position\@positionfalse
+% first iteration of ICWM.  "dblblindworkshop" was removed in v1.1
+% because ICWM review is single-blind.)
 \DeclareOption{position}{
-  \@positiontrue
-  \def\@trackname{\@icwmordinal\ International Conference on World Modeling (ICWM \@icwmyear) Position Paper Track.}
+  \def\@trackname{\@icwmordinal\ International Conference on World Models (ICWM \@icwmyear) Position Paper Track.}
 }
-
-% For anonymous or non-anonymous
-\newif\if@anonymous\@anonymoustrue
 
 % For workshop papers
 \newcommand{\@workshoptitle}{}
 \newcommand{\workshoptitle}[1]{\renewcommand{\@workshoptitle}{#1}}
-
-\newif\if@workshop\@workshopfalse
 \DeclareOption{sglblindworkshop}{
-  \@workshoptrue
-  \@anonymousfalse
-  \def\@trackname{\@icwmordinal\ International Conference on World Modeling (ICWM \@icwmyear) Workshop: \@workshoptitle.}
-}
-\DeclareOption{dblblindworkshop}{
-  \@workshoptrue
-  \def\@trackname{\@icwmordinal\ International Conference on World Modeling (ICWM \@icwmyear) Workshop: \@workshoptitle.}
+  \def\@trackname{\@icwmordinal\ International Conference on World Models (ICWM \@icwmyear) Workshop: \@workshoptitle.}
 }
 
 \ProcessOptions\relax
@@ -106,11 +93,11 @@
 \renewcommand{\sfdefault}{phv}
 
 % ICWM: change these every year for the notice string at the bottom
-% of the first page.  PLACEHOLDERS -- update once the organizers fix
-% the edition, year and venue.
+% of the first page.  The values follow the ICWM website
+% (https://icwm.cc): the inaugural conference, held in New York in 2027.
 \newcommand{\@icwmordinal}{1st}
 \newcommand{\@icwmyear}{2027}
-\newcommand{\@icwmlocation}{TBD}
+\newcommand{\@icwmlocation}{New York}
 
 % acknowledgments
 \usepackage{environ}
@@ -314,7 +301,9 @@
   \vskip 0.09in%
 }
 
-% create title (includes both anonymized and non-anonymized versions)
+% create title
+% ICWM: author names are always shown (single-blind review); the
+% anonymized variant of the NeurIPS title block was removed.
 \providecommand{\@maketitle}{}
 \renewcommand{\@maketitle}{%
   \vbox{%
@@ -325,24 +314,15 @@
     \centering
     {\LARGE\bf \@title\par}
     \@bottomtitlebar
-    \if@anonymous
-      \begin{tabular}[t]{c}\bf\rule{\z@}{24\p@}
-        Anonymous Author(s) \\
-        Affiliation \\
-        Address \\
-        \texttt{email} \\
-      \end{tabular}%
-    \else
-      \def\And{%
-        \end{tabular}\hfil\linebreak[0]\hfil%
-        \begin{tabular}[t]{c}\bf\rule{\z@}{24\p@}\ignorespaces%
-      }
-      \def\AND{%
-        \end{tabular}\hfil\linebreak[4]\hfil%
-        \begin{tabular}[t]{c}\bf\rule{\z@}{24\p@}\ignorespaces%
-      }
-      \begin{tabular}[t]{c}\bf\rule{\z@}{24\p@}\@author\end{tabular}%
-    \fi
+    \def\And{%
+      \end{tabular}\hfil\linebreak[0]\hfil%
+      \begin{tabular}[t]{c}\bf\rule{\z@}{24\p@}\ignorespaces%
+    }
+    \def\AND{%
+      \end{tabular}\hfil\linebreak[4]\hfil%
+      \begin{tabular}[t]{c}\bf\rule{\z@}{24\p@}\ignorespaces%
+    }
+    \begin{tabular}[t]{c}\bf\rule{\z@}{24\p@}\@author\end{tabular}%
     \vskip 0.3in \@minus 0.1in
   }
 }
@@ -379,57 +359,19 @@
 \newcommand{\answerTODO}[1][]{\textcolor{red}{\bf [TODO]}}
 \newcommand{\justificationTODO}[1][]{\textcolor{red}{\bf [TODO]}}
 
-% handle tweaks for camera-ready copy vs. submission copy
+% footer of the first page
+% ICWM: the submission copy of the NeurIPS style (a "Submitted to ...
+% Do not distribute." notice, hidden acknowledgments and line numbers)
+% was removed.  Every copy carries the conference footer, or "Preprint."
+% with the preprint option.
 \if@preprint
   \newcommand{\@noticestring}{%
     Preprint.%
   }
 \else
-  \if@icwmfinal
-    \newcommand{\@noticestring}{
-      \@trackname
-    }
-  \else
-    \newcommand{\@noticestring}{%
-      Submitted to \@icwmordinal\/ International Conference on World Modeling
-      (ICWM \@icwmyear). Do not distribute.%
-    }
-
-    % hide the acknowledgements
-    \NewEnviron{hide}{}
-    \let\ack\hide
-    \let\endack\endhide
-
-    % line numbers for submission
-    \RequirePackage{lineno}
-    \linenumbers
-
-    % fix incompatibilities between lineno and amsmath, if required, by
-    % transparently wrapping linenomath environments around amsmath
-    % environments
-    \AtBeginDocument{%
-      \@ifpackageloaded{amsmath}{%
-        \newcommand*\patchAmsMathEnvironmentForLineno[1]{%
-          \expandafter\let\csname old#1\expandafter\endcsname\csname #1\endcsname
-          \expandafter\let\csname oldend#1\expandafter\endcsname\csname end#1\endcsname
-          \renewenvironment{#1}%
-                          {\linenomath\csname old#1\endcsname}%
-                          {\csname oldend#1\endcsname\endlinenomath}%
-        }%
-        \newcommand*\patchBothAmsMathEnvironmentsForLineno[1]{%
-          \patchAmsMathEnvironmentForLineno{#1}%
-          \patchAmsMathEnvironmentForLineno{#1*}%
-        }%
-        \patchBothAmsMathEnvironmentsForLineno{equation}%
-        \patchBothAmsMathEnvironmentsForLineno{align}%
-        \patchBothAmsMathEnvironmentsForLineno{flalign}%
-        \patchBothAmsMathEnvironmentsForLineno{alignat}%
-        \patchBothAmsMathEnvironmentsForLineno{gather}%
-        \patchBothAmsMathEnvironmentsForLineno{multline}%
-      }
-      {}
-    }
-  \fi
+  \newcommand{\@noticestring}{
+    \@trackname
+  }
 \fi
 
 
