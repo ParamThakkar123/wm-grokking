@@ -10,6 +10,11 @@ for run in runs/gate_cnn_r{0.5,0.9,0.997}_b0.5_K4_n1000_wd0.1{,_s1,_s2} runs/gat
 done
 python -m wm_grokking.appendix_results || exit 1
 python -m wm_grokking.paper_results || exit 1
+# Per-class planning audit (Section 4.3) of the nine main K = 4 runs; skips finished checkpoints.
+for run in runs/gate_cnn_r{0.5,0.9,0.997}_b0.5_K4_n1000_wd0.1{,_s1,_s2}; do
+  python -m wm_grokking.plan_diag "$run" --planning 50 || exit 1
+done
+python -m wm_grokking.plan_diag_results || exit 1
 python -m wm_grokking.axis_results || exit 1
 python -m wm_grokking.false_path --levels 200 --exclude-data data/habit/push_r0.5_b0.5 --out results/false_path || exit 1
 python -m wm_grokking.overview_figure || exit 1
