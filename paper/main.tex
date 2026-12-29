@@ -31,6 +31,7 @@
 \input{../results/paper/tf_numbers.tex}
 \input{../results/paper/false_path.tex} % python -m wm_grokking.false_path
 \input{../results/paper/measures.tex}
+\input{../results/paper/compute.tex} % python -m wm_grokking.compute_results
 \input{../results/axes/axes.tex} % E1-E3 (python -m wm_grokking.axis_results)
 % E2/E3 tables: \axm{WdZeroWeak}{Switch} is \WdZeroWeakSwitch; \axr adds the seed range.
 \newcommand{\axm}[2]{\csname #1#2\endcsname}
@@ -693,11 +694,23 @@ layouts, 32 steps per episode, two boxes. Model: residual CNN, 4 layers, width 1
 kernel 3, $K$ history frames stacked as one-hot channels, no past-action input, bf16
 training, gradient clipping at 1.0. Evaluations: 30 per decade from step 100;
 checkpoints for planning and the shared swaps: 15 per decade (8 for the transformer).
-Compute: every run used one laptop GPU (NVIDIA RTX 3050, 4\,GB); a CNN run takes about
-25 minutes including its planning evaluation, a transformer run about 3 hours, and a
-DreamerV3 run about 1.5--2 hours. The reported runs (46 CNN, 2 transformer, 4
-DreamerV3) took about 35 GPU-hours; pilot runs, short DreamerV3 learning-rate tests and
-an unfinished transformer seed took about 20 more.
+Compute: every run in the paper trained on one laptop GPU (NVIDIA RTX 3050, 4\,GB).
+Times below are training times as logged, including the evaluations made during
+training; when a run was resumed we add its segments. They are lower bounds: work lost
+to an interruption after the last logged evaluation is not counted, nor is the scoring
+done after training (planning, shared swaps, path history, the 200-level re-score),
+whose time was not logged. A 20k-step CNN run trained in \ComputeCnnMinutesMin--\ComputeCnnMinutesMax{}
+minutes (median \ComputeCnnMinutesMedian, \ComputeNCnnFull{} runs), a transformer run in
+\ComputeTfHoursMin{} and \ComputeTfHoursMax{} hours, and a DreamerV3 run in
+\ComputeDreamerHoursMin--\ComputeDreamerHoursMax{} hours. The \ComputeNMain{} runs of
+the main experiments (\ComputeNCnn{} CNN, \ComputeNTf{} transformer, \ComputeNDreamer{}
+DreamerV3) took \ComputeMainHours{} GPU-hours and the \ComputeNPilots{} pilot runs of
+Appendices~\ref{app:nobump} and~\ref{app:transformer} \ComputePilotHours{} GPU-hours. The project
+also used \ComputeNOther{} GPU runs that the paper does not report (an unfinished
+transformer seed, a transformer pilot stopped early, a CNN pilot on 300 episodes, and two pilots on another
+environment; \ComputeOtherHours{} GPU-hours) and preliminary CPU runs, used for no number
+in the paper: \ComputeNCpu{} whose logs are in the repository (\ComputeCpuHours{}
+CPU-hours) and two of 8k steps whose logs were not kept.
 Code, data generation and the scripts that produce every number and figure:
 \url{https://github.com/ParamThakkar123/wm-grokking}.
 
