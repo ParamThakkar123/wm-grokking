@@ -77,7 +77,9 @@ and later still with strong habits: \WeakBlockedEarly\% versus
 habits goes away when bumps turn instead of repeating the last move. (iii) Planning
 lags whatever the habit strength: at the first checkpoint
 where held-out accuracy reaches 98\%, models solve at most
-\PlanAtNinetyEightAllMax\% of new levels. On its training layouts the world model of
+\PlanAtNinetyEightAllMax\% of new levels; with the true rule answering the planner's
+queries about blocked moves and pushes, they solve \DiagAtNinetyEightBothLo--\DiagAtNinetyEightBothHi\%
+on average for each habit strength. On its training layouts the world model of
 DreamerV3 shows the habit phase, more slowly, and learns blocked moves slowly: after
 \DreamerStrongLastStep{} steps it still follows a strong habit on
 \DreamerStrongTrainHabit\% of swaps. One-step held-out accuracy, the usual
