@@ -31,10 +31,15 @@
 \input{../results/paper/tf_numbers.tex}
 \input{../results/paper/false_path.tex} % python -m wm_grokking.false_path
 \input{../results/paper/measures.tex}
+\input{../results/paper/compute.tex} % python -m wm_grokking.compute_results
+\input{../results/paper/plan_diag.tex} % python -m wm_grokking.plan_diag_results
+% Per-class planning table: mean over seeds with the range.
+\newcommand{\dgr}[3]{\csname Diag#1#2#3\endcsname\ifnum\csname Diag#1#2#3Min\endcsname=\csname Diag#1#2#3Max\endcsname\relax\else\,{\scriptsize(\csname Diag#1#2#3Min\endcsname--\csname Diag#1#2#3Max\endcsname)}\fi}
+\newcommand{\dgrow}[3]{#1 & \dgr{#2}{#3}{Plan} & \dgr{#2}{#3}{Blocked} & \dgr{#2}{#3}{Push} & \dgr{#2}{#3}{Walk} & \dgr{#2}{#3}{Both}\\}
 \input{../results/axes/axes.tex} % E1-E3 (python -m wm_grokking.axis_results)
 % E2/E3 tables: \axm{WdZeroWeak}{Switch} is \WdZeroWeakSwitch; \axr adds the seed range.
 \newcommand{\axm}[2]{\csname #1#2\endcsname}
-\newcommand{\axr}[2]{\axm{#1}{#2}\,{\scriptsize[\axm{#1}{#2Min}, \axm{#1}{#2Max}]}}
+\newcommand{\axr}[2]{\axm{#1}{#2}\,{\scriptsize(\axm{#1}{#2Min}--\axm{#1}{#2Max})}}
 \newcommand{\axrow}[4]{#1 & #2 & \axm{#3}{Hold} & \axm{#4}{Hold} & \axm{#3}{Switch} & \axm{#4}{Switch}
   & \axm{#3}{BlockedEarly} & \axm{#4}{BlockedEarly} & \axm{#3}{PlanLate} & \axm{#4}{PlanLate}\\}
 \newif\ifEone \Eonetrue % E1 paragraph in Sec. 4.2 (Variant C, checked 20 Dec); see the comment there
@@ -62,7 +67,7 @@ training in a grid world with exact rules, where the agent's habit (how often it
 repeats its last move) is a single knob. Counterfactual action swaps show three
 things. (i) Early in training, models trained on strongly habitual data predict
 the habit, not the action: they reach \StrongBlindHeldout\% exact held-out
-accuracy while ignoring the action on every swapped move, and follow the habit on
+accuracy while getting under 5\% of moving swaps right, and follow the habit on
 up to \StrongPeakHabit\% of swaps. This phase is short; the action is read soon
 after. (ii) Swaps into a wall or an immovable box, where the correct prediction
 is that nothing happens, are learned much later when the model sees past frames,
@@ -72,9 +77,12 @@ and later still with strong habits: \WeakBlockedEarly\% versus
 habits goes away when bumps turn instead of repeating the last move. (iii) Planning
 lags whatever the habit strength: at the first checkpoint
 where held-out accuracy reaches 98\%, models solve at most
-\PlanAtNinetyEightAllMax\% of new levels. The world model of DreamerV3 shows (i) and
-(ii) on its training layouts, and more slowly: after \DreamerStrongLastStep{} steps it
-still follows a strong habit on \DreamerStrongTrainHabit\% of swaps. One-step held-out accuracy, the usual
+\PlanAtNinetyEightAllMax\% of new levels; with the true rule answering the planner's
+queries about blocked moves and pushes, they solve \DiagAtNinetyEightBothLo--\DiagAtNinetyEightBothHi\%
+on average for each habit strength. On its training layouts the world model of
+DreamerV3 shows the habit phase, more slowly, and learns blocked moves slowly: after
+\DreamerStrongLastStep{} steps it still follows a strong habit on
+\DreamerStrongTrainHabit\% of swaps. One-step held-out accuracy, the usual
 world-model metric, says little about either the action or planning. A data
 collector that never bumps into obstacles gives the model no blocked moves to
 learn from, and its plans walk through walls; we show what to measure instead.
@@ -119,24 +127,32 @@ immovable box, and the correct prediction is that nothing changes.}\label{fig:ov
   action swaps at habitual steps, scored separately for moves that change the state
   and moves that change nothing (blocked), on swap sets shared by all models.
 \item A habit phase: early in training, models trained on strongly habitual data
-  reach \StrongBlindHeldout\% exact held-out accuracy while ignoring the action. The
+  reach \StrongBlindHeldout\% exact held-out accuracy while getting under 5\% of moving
+  swaps right. The
   phase is short (Section~\ref{sec:habit}).
 \item When the model sees past frames, blocked moves are learned much later than
-  other moves, and later with stronger habits, because in the data blocked moves repeat
-  the previous move; with one frame they are learned early (Section~\ref{sec:blocked}).
+  other moves, and later still with strong habits; with one frame they are learned
+  early. The extra delay under strong habits goes away when bumps turn instead of
+  repeating the previous move, but the delay from past frames remains with weak habits
+  (Section~\ref{sec:blocked}).
 \item We follow the known gap between accuracy and planning
   \citep{you2026control,cheung2026fidelity,wang2026drpe} over training: held-out
-  accuracy is near perfect long before planning works, whatever the habit strength;
-  rare transitions learned late, such as blocked moves, are a likely cause
-  (Section~\ref{sec:planning}). The
+  accuracy is near perfect long before planning works, whatever the habit strength.
+  Two kinds of transition, blocked moves and pushes, account for almost all of the
+  gap: with the true rule in place of the model's predictions for them, planning at
+  the first checkpoint with 98\% held-out accuracy rises from
+  \DiagAtNinetyEightPlanLo--\DiagAtNinetyEightPlanHi\% to
+  \DiagAtNinetyEightBothLo--\DiagAtNinetyEightBothHi\%, while correcting plain moves
+  changes nothing (Section~\ref{sec:planning}). The
   habit phase and this planning lag also appear in a transformer
-  (Appendix~\ref{app:transformer}), and the habit phase and late blocked moves in the
-  world model of DreamerV3 (Section~\ref{sec:dreamer}).
+  (Appendix~\ref{app:transformer}), and the habit phase and slowly learned blocked
+  moves in the world model of DreamerV3, on its training layouts
+  (Section~\ref{sec:dreamer}).
 \item A practical point for data collection: with a collector that never bumps into
   obstacles, every model we trained, CNN or transformer, got \NoBumpBlockedMax\% of
   blocked moves right and solved at most \NoBumpPlanMax\% of levels; correcting
   blocked moves alone raised this to \NoBumpPlanCorrectedMin--\NoBumpPlanCorrectedMax\%
-  (Appendix~\ref{app:nobump}).
+  (Section~\ref{sec:nobump}).
 \end{itemize}
 
 \section{Related work}
@@ -166,7 +182,7 @@ it does not vary the behaviour policy. Latent world models turn action-blind und
 distractors while the loss improves, and validation-loss checkpoint selection picked
 such checkpoints in 17 of 36 Atari runs \citep{li2026dueling}. Video world models pass through obstacles on most such
 commands \citep{dai2026nope}, as ours do without blocked moves in the data
-(Appendix~\ref{app:nobump}). SmallWorlds \citep{li2025smallworlds} tests
+(Section~\ref{sec:nobump}). SmallWorlds \citep{li2025smallworlds} tests
 dynamics understanding in isolated environments with randomly collected data, and
 \citet{kang2025physical} find case-based rather than rule-based generalisation in
 video models. \citet{guo2026cellular} show high per-cell but low rollout accuracy on
@@ -187,8 +203,9 @@ transition class.
 \paragraph{Delayed generalisation.} Grokking, generalisation long after fitting,
 has been studied mostly on algorithmic tasks
 \citep{power2022grokking,nanda2023progress,humayun2024grok,kataria2026grokking}. In
-world models we find a shorter delay (Section~\ref{sec:blocked}) that depends on rare
-transitions rather than on memorisation.
+world models we find a shorter delay, on rare transitions such as blocked moves
+(Section~\ref{sec:blocked}); whether it shares a mechanism with grokking we did not
+test.
 
 \section{Setup}\label{sec:setup}
 \paragraph{Environment.} Push-world is Sokoban on $10\times10$ grids with two boxes,
@@ -202,7 +219,7 @@ move that does. With probability $p_{\mathrm{bump}}=0.5$ it first bumps once int
 obstacle that has just appeared ahead (a repeat of its move that changes nothing)
 before turning. We use $\prep\in\{0.5, 0.9, 0.997\}$. Repeats are
 \WeakRepeatShare\%, \MediumRepeatShare\% and \StrongRepeatShare\% of moves, and
-blocked moves \WeakBlockedShare\%, \MediumBlockedShare\% and \StrongBlockedShare\%.
+blocked moves \StrongBlockedShare\% in each.% equal for all three p (numbers.tex)
 Each dataset has \TrainEpisodes{} training episodes of \EpisodeSteps{} steps; models
 train on 1{,}000 of them (32{,}000 transitions). Held-out episodes use new layouts and
 the same collector; all splits are checked for zero overlap with training.
@@ -255,7 +272,8 @@ shared sets) and planning (purple) come later.}\label{fig:curves}
 
 \begin{table}[t]\centering\small
 \resizebox{\linewidth}{!}{\input{../results/paper/table.tex}}
-\caption{Summary by training data; mean over seeds with the range in brackets.
+\caption{Summary by training data; mean over seeds with the range in parentheses,
+left out where all seeds agree.
 ``Stays $\ge 95\%$ from step'': the first evaluation from which the measure stays at
 or above 95\%. Peak habit: the largest share of swaps on the model's own held-out
 data where it predicts the habit's effect. Blocked swaps are scored on the shared
@@ -274,8 +292,9 @@ gets under 5\% of moving swaps right, and follows the habit on up to
 from step \StrongSwitch{} with strong habits and \WeakSwitch{} with weak ones; held-out
 accuracy stays above 95\% from steps \StrongHold{} and \WeakHold{}. Evaluating seed 0
 \DenseEvalsPerDecade{} times per decade between steps \DenseFrom{} and \DenseTo{} moves its
-switch by at most \DenseSwitchShiftMax{} steps (to \DenseStrongSwitch{} and
-\DenseWeakSwitch), so the switch steps do not depend on how often we evaluate. The habit thus delays
+switch by at most \DenseSwitchShiftMax{} steps (from \DenseStrongSparseSwitch{} to
+\DenseStrongSwitch{} with strong habits and from \DenseWeakSparseSwitch{} to
+\DenseWeakSwitch{} with weak ones), so the switch steps do not depend on how often we evaluate. The habit thus delays
 the action by a few hundred steps, and held-out accuracy can be high during that
 time. With one frame of context ($K=1$), where the heading cannot be seen, the peak
 habit rate is \StrongKOnePeakHabit\% at $\prep=0.997$.
@@ -303,10 +322,16 @@ strength disappears: models with $K=4$ frames get \TurnStrongBlockedEarly\%
 ($\prep=0.997$, range \TurnStrongBlockedEarlyMin--\TurnStrongBlockedEarlyMax\%) and
 \TurnWeakBlockedEarly\% ($\prep=0.5$, \TurnWeakBlockedEarlyMin--\TurnWeakBlockedEarlyMax\%)
 of blocked swaps right over steps 1k--3k. So the extra delay under strong habits comes
-from how blocked moves enter the data. Both settings stay below one-frame controls
-trained on the same turning-bump data (\TurnWeakKOneBlockedEarly\% and
-\TurnStrongKOneBlockedEarly\%, one seed each), which cannot see the previous move, so a
-smaller delay from past frames remains, and we leave its mechanism open.
+from how blocked moves enter the data. The delay with weak habits does not: a one-frame
+control trained on the same turning-bump data, which cannot see the previous move, gets
+\TurnWeakKOneBlockedEarly\% at $\prep=0.5$ (one seed). At $\prep=0.997$ the one-frame
+control's \TurnStrongKOneBlockedEarly\% (one seed) lies inside the range of the $K=4$
+models, so there the comparison is inconclusive. A delay from past frames thus remains,
+at least with weak habits, and we leave its mechanism open. Turning bumps change more
+than blocked moves: with strong habits moving swaps are right $\ge 95\%$ only from step
+\TurnStrongSwitch{} (\StrongSwitch{} with repeating bumps), and planning over steps
+1k--3k falls to \TurnWeakPlanEarly\% and \TurnStrongPlanEarly\% (from \WeakPlanEarly\%
+and \StrongPlanEarly\%).
 \else
 A plausible reason, which we have
 not tested, is that in the data blocked moves occur only as bumps that repeat the
@@ -355,10 +380,54 @@ at 0.997, so their early advantage disappears once the heading is visible. Over 
 8k--20k path history lowers planning in every setting: from \WeakPlanLate\% to
 \WeakPlanHistLate\%, \MediumPlanLate\% to \MediumPlanHistLate\% and \StrongPlanLate\%
 to \StrongPlanHistLate\%. The lag behind held-out accuracy is just as large with weak
-habits, so the habit does not explain it; rare transitions such as blocked moves and
-pushes, which are learned late in every setting, are the more likely cause
-(Appendix~\ref{app:nobump}).
-Not every late-learned transition costs planning equally. With no learned model, we
+habits, so the habit does not explain it. Two kinds of transition do. We planned
+again at every checkpoint of the \DiagNRuns{} main runs, with the true rule standing in
+for the model on one kind of transition at a time: blocked moves (into a wall or an
+immovable box), pushes, or plain moves (Table~\ref{tab:diag}). At the first checkpoint
+with 98\% held-out accuracy, correcting blocked moves and pushes together raises planning
+from \DiagAtNinetyEightPlanLo--\DiagAtNinetyEightPlanHi\% to
+\DiagAtNinetyEightBothLo--\DiagAtNinetyEightBothHi\% (means by habit strength), and
+correcting plain moves changes nothing. Which of the two matters more depends on the
+habit. With weak habits correcting blocked moves alone gives
+\DiagWeakAtNinetyEightBlocked\% at that checkpoint; with strong habits it gives
+\DiagStrongAtNinetyEightBlocked\%, and over steps 8k--20k correcting pushes helps
+strong-habit models more than correcting blocked moves (\DiagStrongLatePush\% against
+\DiagStrongLateBlocked\%). With no blocked moves in the data at all, planning fails
+outright (Section~\ref{sec:nobump}). The swap probe does not show this ordering: over
+steps 1k--3k strong-habit models get fewer blocked swaps right than weak-habit ones
+(\StrongBlockedEarly\% against \WeakBlockedEarly\%) yet plan better (\StrongPlanEarly\%
+against \WeakPlanEarly\%). The probe keeps the real past frames, while the planner
+queries with a repeated frame, so the probe does not score the queries the planner
+makes; this may also be why blocked swaps do not track planning across runs
+(Section~\ref{sec:measure}).
+
+\begin{table}[t]\centering\small
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccccc}\toprule
+& & \multicolumn{4}{c}{true rule in place of the model for}\\\cmidrule(lr){3-6}
+$\prep$ & as trained & blocked moves & pushes & plain moves & blocked moves and pushes\\\midrule
+\multicolumn{6}{l}{\emph{First checkpoint with 98\% held-out accuracy}}\\
+\dgrow{0.5}{Weak}{AtNinetyEight}
+\dgrow{0.9}{Medium}{AtNinetyEight}
+\dgrow{0.997}{Strong}{AtNinetyEight}\midrule
+\multicolumn{6}{l}{\emph{Steps 1k--3k}}\\
+\dgrow{0.5}{Weak}{Early}
+\dgrow{0.9}{Medium}{Early}
+\dgrow{0.997}{Strong}{Early}\midrule
+\multicolumn{6}{l}{\emph{Steps 8k--20k}}\\
+\dgrow{0.5}{Weak}{Late}
+\dgrow{0.9}{Medium}{Late}
+\dgrow{0.997}{Strong}{Late}
+\bottomrule\end{tabular}}
+\caption{Planning success (\%) on the 50 new levels with still contexts, as trained and
+with the true rule answering the planner's queries of one kind of transition. Mean over
+the 3 seeds of each setting ($K=4$), range in parentheses, left out where all seeds
+agree; windows average over
+checkpoints as in Table~\ref{tab:main}. ``As trained'' is the planning of
+Table~\ref{tab:main} and Figure~\ref{fig:planning}.}\label{tab:diag}
+\end{table}
+
+The kind of error matters too, not only its class. With no learned model, we
 plan with the exact rule made wrong with probability $q$ per query on one class of
 transitions: stepping into a wall instead of bumping costs little
 (\FPThroughWallPointOne\% of levels solved at $q=0.1$, \FPThroughWallOne\% even at
@@ -371,6 +440,36 @@ every move \FPStallPointOne\% at $q=0.1$ (Appendix~\ref{app:falsepath}).
 (right) over training. Solid: still contexts; dotted: path history. Lines: mean
 over seeds; bands: range.}\label{fig:planning}
 \end{figure}
+
+\subsection{Data without blocked moves}\label{sec:nobump}
+Our pilot datasets used the same collector without bumps ($p_{\mathrm{bump}}=0$): the
+agent turned before every obstacle, so the training data held no blocked moves. Every
+model we trained on them, five CNNs and a transformer, predicts moving swaps almost
+perfectly and gets \NoBumpBlockedMax\% of blocked swaps right
+(Table~\ref{tab:nobump-short}): it predicts that the agent walks through the wall. As
+trained these models solve \NoBumpPlanMin--\NoBumpPlanMax\% of the planning levels;
+replacing only their blocked-move predictions with the true rule (no change) raises
+this to \NoBumpPlanCorrectedMin--\NoBumpPlanCorrectedMax\%. This is why the main
+experiments use $p_{\mathrm{bump}}=0.5$. Appendix~\ref{app:nobump} gives the details,
+including planning with path history.
+
+\begin{table}[t]\centering\small
+\begin{tabular}{lrrrr}\toprule
+ & \multicolumn{2}{c}{shared swaps (\%)} & \multicolumn{2}{c}{planning (\%)}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Model and data ($p_{\mathrm{bump}}=0$) & moving & blocked & as trained & corrected\\\midrule
+CNN, $\prep=0.5$, $K=1$ & \NoBumpCnnWeakKOneMoving & \NoBumpCnnWeakKOneBlocked & \NoBumpCnnWeakKOnePlan & \NoBumpCnnWeakKOnePlanCorrected\\
+CNN, $\prep=0.97$, $K=1$ & \NoBumpCnnStrongKOneMoving & \NoBumpCnnStrongKOneBlocked & \NoBumpCnnStrongKOnePlan & \NoBumpCnnStrongKOnePlanCorrected\\
+CNN, $\prep=0.5$, $K=4$ + past actions & \NoBumpCnnWeakKFourPAMoving & \NoBumpCnnWeakKFourPABlocked & \NoBumpCnnWeakKFourPAPlan & \NoBumpCnnWeakKFourPAPlanCorrected\\
+CNN, $\prep=0.97$, $K=4$ + past actions & \NoBumpCnnStrongKFourPAMoving & \NoBumpCnnStrongKFourPABlocked & \NoBumpCnnStrongKFourPAPlan & \NoBumpCnnStrongKFourPAPlanCorrected\\
+CNN, $\prep=0.997$, $K=4$ & \NoBumpCnnStrongerKFourMoving & \NoBumpCnnStrongerKFourBlocked & \NoBumpCnnStrongerKFourPlan & \NoBumpCnnStrongerKFourPlanCorrected\\
+Transformer, $\prep=0.97$, $K=4$ + past actions & \NoBumpTfStrongKFourPAMoving & \NoBumpTfStrongKFourPABlocked & \NoBumpTfStrongKFourPAPlan & \NoBumpTfStrongKFourPAPlanCorrected\\
+\bottomrule\end{tabular}
+\caption{Pilot runs on data without blocked moves, final checkpoint (step
+\NoBumpSteps). Planning on the 50 new levels with still contexts, as trained and with
+blocked moves corrected by the true rule. Full table in Appendix~\ref{app:nobump}.}
+\label{tab:nobump-short}
+\end{table}
 
 \subsection{Weight decay and data size}\label{sec:axes}
 We repeat the weak- and strong-habit settings ($\prep=0.5$ and 0.997, $K=4$) with
@@ -425,12 +524,14 @@ same probes apply. At this data size it does not generalise to new levels: at no
 checkpoint is a predicted grid on a new layout exactly right (though
 \DreamerStrongNewCell\% of cells are, at $\prep=0.997$), and it gets none of the
 shared swaps right. On the training layouts, where it predicts \DreamerStrongTrainGrid\%
-of grids exactly, the swap probe shows the effects we found in the CNN, only later and
-longer. With strong habits it follows the habit on up to \DreamerStrongPeakTrainHabit\%
+of grids exactly, the swap probe shows the habit phase we found in the CNN, only later
+and longer; we trained no one-frame DreamerV3, so the $K=1$ comparison of
+Section~\ref{sec:blocked} does not apply. With strong habits it follows the habit on up to \DreamerStrongPeakTrainHabit\%
 of swaps (at step \DreamerStrongPeakTrainHabitStep; \DreamerWeakPeakTrainHabit\% with
 weak habits), and at step \DreamerStrongLastStep{} still on \DreamerStrongTrainHabit\%,
 with \DreamerStrongTrainMoving\% of moving swaps right against \DreamerWeakTrainMoving\%
-with weak habits. On the same probe the CNN follows the habit on up to
+with weak habits (all at weight decay 0). On the same probe the CNN, at its usual
+weight decay of 0.1, follows the habit on up to
 \CnnStrongPeakTrainHabit\% of swaps at step \CnnStrongPeakTrainHabitStep{} and gets
 moving swaps right $\ge 95\%$ from step \CnnStrongTrainSwitch; no DreamerV3 run gets
 there. Blocked swaps on the training layouts are \DreamerStrongTrainBlocked\% (strong
@@ -441,7 +542,7 @@ does not show this either: on held-out episodes of the training layouts the
 strong-habit model predicts \DreamerStrongSameGrid\% of grids exactly, the weak-habit
 one \DreamerWeakSameGrid\%.
 
-\section{What to measure}
+\section{What to measure}\label{sec:measure}
 For world models trained on agent data, one-step accuracy on held-out data from the
 same agent is a weak signal: it is high while the model follows the agent's habit,
 and long before rare transitions such as blocked moves are right. Counterfactual
@@ -472,7 +573,7 @@ only the probe on training layouts is informative; IRIS and LeWorldModel are unt
 \section{Data without blocked moves}\label{app:nobump}
 Our first datasets used the same collector without bumps ($p_{\mathrm{bump}}=0$):
 the agent turned before every obstacle, so \NoBumpTrainBlockedMax\% of training
-transitions were blocked moves. Table~\ref{tab:nobump} scores the final checkpoint
+transitions were blocked moves (Section~\ref{sec:nobump}). Table~\ref{tab:nobump} scores the final checkpoint
 (step \NoBumpSteps) of every pilot run trained on these data, including a
 transformer. All of them predict moving swaps almost perfectly and get
 \NoBumpBlockedMax\% of blocked swaps right: they predict that the agent walks
@@ -513,8 +614,11 @@ action and follows the habit on up to \TfStrongPeakHabit\% of swaps, against
 which is longer: at the first checkpoint where held-out accuracy reaches 98\% it solves
 \TfWeakPlanAtNinetyEight\% ($\prep=0.5$) and \TfStrongPlanAtNinetyEight\% ($\prep=0.997$)
 of the levels, and \TfWeakPlanLong\% and \TfStrongPlanLong\% on average over steps
-20k--50k. Path history changes little (\TfWeakPlanHistLong\% and \TfStrongPlanHistLong\%
-over steps 20k--50k). The ordering of blocked moves by habit strength does not carry
+20k--50k. With path history the means over steps 20k--50k are similar
+(\TfWeakPlanHistLong\% and \TfStrongPlanHistLong\%), but they rest on
+\TfWeakPlanHistLongN{} checkpoints per run, which range from \TfWeakPlanHistLongCkMin{}
+to \TfWeakPlanHistLongCkMax\% ($\prep=0.5$) and from \TfStrongPlanHistLongCkMin{} to
+\TfStrongPlanHistLongCkMax\% ($\prep=0.997$), so we draw no conclusion from them. The ordering of blocked moves by habit strength does not carry
 over: the transformer trained on weak habits is slower at everything, including reading
 the action (held-out and moving swaps stay $\ge 95\%$ from step \TfWeakHold{} against
 \TfStrongHold{}), and its blocked swaps follow later too. With one seed we do not read
@@ -546,7 +650,7 @@ Weight decay & Episodes & $\prep$ & Seeds & Peak habit (\%) & Blocked, 1k--3k & 
 0.1 & 4{,}000 & 0.5 & \NNLargeWeakSeeds & \axr{NLargeWeak}{PeakHabit} & \axr{NLargeWeak}{BlockedEarly} & \axr{NLargeWeak}{BlockedLate} & \axr{NLargeWeak}{PlanEarly} & \axr{NLargeWeak}{PlanLate}\\
   &       & 0.997 & \NNLargeStrongSeeds & \axr{NLargeStrong}{PeakHabit} & \axr{NLargeStrong}{BlockedEarly} & \axr{NLargeStrong}{BlockedLate} & \axr{NLargeStrong}{PlanEarly} & \axr{NLargeStrong}{PlanLate}\\
 \bottomrule\end{tabular}}
-\caption{Weight decay and data size: mean over seeds, range in brackets. Blocked swaps
+\caption{Weight decay and data size: mean over seeds, range in parentheses. Blocked swaps
 and planning (\%) averaged over the checkpoints in each step window.}
 \label{tab:axes-range}
 \end{table}
@@ -632,7 +736,10 @@ one. Through-wall success is lower for levels with long optimal plans
 This does not contradict Appendix~\ref{app:nobump}. Here each wrong prediction is a
 clean, valid step on one class. Models trained without bumps are wrong on several
 blocked classes at once, and their predictions need not be valid states; we did not
-test which of these errors cause their planning failures.
+test which of these errors cause their planning failures. For the main models,
+correcting their predictions on blocked moves and pushes recovers almost all of the
+planning (Section~\ref{sec:planning}), so their wrong blocked moves, too, cost far more
+than a clean step through the wall.
 
 \section{Training and evaluation details}\label{app:details}
 Data: 2{,}500 training layouts with 4 episodes each, 256 held-out episodes on new
@@ -640,9 +747,25 @@ layouts, 32 steps per episode, two boxes. Model: residual CNN, 4 layers, width 1
 kernel 3, $K$ history frames stacked as one-hot channels, no past-action input, bf16
 training, gradient clipping at 1.0. Evaluations: 30 per decade from step 100;
 checkpoints for planning and the shared swaps: 15 per decade (8 for the transformer).
-Compute: every run used one laptop GPU (NVIDIA RTX 3050, 4\,GB); a CNN run takes about
-25 minutes including its planning evaluation, a transformer run about 3 hours, and a
-DreamerV3 run about 1.5--2 hours.
+Compute: every run in the paper trained on one laptop GPU (NVIDIA RTX 3050, 4\,GB).
+Times below are training times as logged, including the evaluations made during
+training; when a run was resumed we add its segments. They are lower bounds: work lost
+to an interruption after the last logged evaluation is not counted, nor is the scoring
+done after training (planning, shared swaps, path history, the 200-level re-score),
+whose time was not logged. The per-class planning audit of Section~\ref{sec:planning}
+is the exception: its \DiagNCheckpoints{} checkpoints took \DiagHours{} GPU-hours as
+logged. A 20k-step CNN run trained in \ComputeCnnMinutesMin--\ComputeCnnMinutesMax{}
+minutes (median \ComputeCnnMinutesMedian, \ComputeNCnnFull{} runs), a transformer run in
+\ComputeTfHoursMin{} and \ComputeTfHoursMax{} hours, and a DreamerV3 run in
+\ComputeDreamerHoursMin--\ComputeDreamerHoursMax{} hours. The \ComputeNMain{} runs of
+the main experiments (\ComputeNCnn{} CNN, \ComputeNTf{} transformer, \ComputeNDreamer{}
+DreamerV3) took \ComputeMainHours{} GPU-hours and the \ComputeNPilots{} pilot runs of
+Appendices~\ref{app:nobump} and~\ref{app:transformer} \ComputePilotHours{} GPU-hours. The project
+also used \ComputeNOther{} GPU runs that the paper does not report (an unfinished
+transformer seed, a transformer pilot stopped early, a CNN pilot on 300 episodes, and two pilots on another
+environment; \ComputeOtherHours{} GPU-hours) and preliminary CPU runs, used for no number
+in the paper: \ComputeNCpu{} whose logs are in the repository (\ComputeCpuHours{}
+CPU-hours) and two of 8k steps whose logs were not kept.
 Code, data generation and the scripts that produce every number and figure:
 \url{https://github.com/ParamThakkar123/wm-grokking}.
 
