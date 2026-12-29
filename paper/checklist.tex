@@ -114,7 +114,7 @@
 \item {\bf Experiments compute resources}
     \item[] Question: For each experiment, does the paper provide sufficient information on the computer resources (type of compute workers, memory, time of execution) needed to reproduce the experiments?
     \item[] Answer: \answerYes{}
-    \item[] Justification: Appendix~\ref{app:details}: all runs used one laptop GPU (NVIDIA RTX 3050, 4\,GB); a CNN run takes about 25 minutes with its planning evaluation, a transformer run about 3 hours, and a DreamerV3 run about 1.5--2 hours.
+    \item[] Justification: Appendix~\ref{app:details}: all runs used one laptop GPU (NVIDIA RTX 3050, 4\,GB); a CNN run takes about 25 minutes with its planning evaluation, a transformer run about 3 hours, and a DreamerV3 run about 1.5--2 hours. The reported experiments are 46 CNN runs, 2 transformer runs and 4 DreamerV3 runs, about 35 GPU-hours in total. The project also used 10 pilot runs (among them the runs of Appendix~\ref{app:nobump} and the pilot transformer of Appendix~\ref{app:transformer}), a few short DreamerV3 learning-rate tests and an unfinished transformer seed, about 20 GPU-hours more.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that the paper does not include experiments.

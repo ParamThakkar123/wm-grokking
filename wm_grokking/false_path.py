@@ -326,7 +326,7 @@ def fig_false_path(summ: dict, out: Path) -> None:
     d = summ.get("through_wall")
     if d:
         qs = sorted(d["success"])
-        for name, ls, lab in (("short", "-", f"optimal 4--{SHORT_MAX} moves"), ("long", ":", f"optimal {SHORT_MAX + 1}--12 moves")):
+        for name, ls, lab in (("short", "-", f"optimal 4\u2013{SHORT_MAX} moves"), ("long", ":", f"optimal {SHORT_MAX + 1}\u201312 moves")):
             shade = "#fdae6b" if name == "short" else "#d94801"
             axes[1].plot(qs, [d["by_length"][name][q] for q in qs], "o", ls=ls, ms=3, color=shade, label=lab)
             axes[1].plot(qs, [d["by_length_predicted"][name][q] for q in qs], "--", color=shade, lw=0.9)

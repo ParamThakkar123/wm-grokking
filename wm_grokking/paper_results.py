@@ -36,8 +36,9 @@ GROUPS = {(0.5, 4): "Weak", (0.9, 4): "Medium", (0.997, 4): "Strong", (0.5, 1): 
           (0.997, 1): "StrongKOne"}
 LABEL = {(0.5, 4): r"$p=0.5$", (0.9, 4): r"$p=0.9$", (0.997, 4): r"$p=0.997$",
          (0.5, 1): r"$p=0.5$, $K=1$", (0.997, 1): r"$p=0.997$, $K=1$"}
-# Habit strength is ordered, so one hue from light to dark; K = 1 controls in grey.
-COLOR = {(0.5, 4): "#9ecae1", (0.9, 4): "#4292c6", (0.997, 4): "#08306b",
+# Habit strength is ordered: light orange to deep violet (plasma), far enough apart in
+# hue and lightness to tell the three settings apart; K = 1 controls in grey.
+COLOR = {(0.5, 4): "#f0a03c", (0.9, 4): "#c33d80", (0.997, 4): "#41049d",
          (0.5, 1): "#bdbdbd", (0.997, 1): "#636363"}
 THR = 0.95
 P200_FROM = 700  # first checkpoint step re-scored on 200 planning levels
@@ -96,6 +97,11 @@ def summarise(run: Path) -> dict:
     for (lo, hi), w in zip(WINDOWS, WIN_NAMES):
         out[f"planHist{w}"] = window_mean(ast, [ph[s] for s in ast], lo, hi) if has_ph else None
     out["plan_hist_at98"] = ph[hit[0][0]] if has_ph and hit else None
+    # How many checkpoints the transformer-only 20k-50k path-history mean rests on, and their spread.
+    lo, hi = WINDOWS[3]
+    lw = [ph[s] for s in ast if lo <= s < hi] if has_ph else []
+    out["planHistLongN"] = len(lw) if lw else None
+    out["planHistLongCkMin"], out["planHistLongCkMax"] = (min(lw), max(lw)) if lw else (None, None)
     # Planning re-scored on 200 levels (analyze --planning 200 --tag p200, checkpoints from step 700).
     p2 = {r["step"]: r["plan_success"] for r in read_jsonl(run / "analysis_p200.jsonl")}
     late = [s for s in ast if s >= P200_FROM]
@@ -164,7 +170,10 @@ FIELDS = {  # macro suffix: (summary key, formatter)
     "PlanTwoHundredLate": ("planP200Late", pct),
 }
 TF_FIELDS = FIELDS | {"BlockedLong": ("blockedLong", pct), "PlanLong": ("planLong", pct),
-                      "PlanHistLong": ("planHistLong", pct), "FinalBlocked": ("final_blocked", pct)}
+                      "PlanHistLong": ("planHistLong", pct), "FinalBlocked": ("final_blocked", pct),
+                      "PlanHistLongN": ("planHistLongN", steps_str),
+                      "PlanHistLongCkMin": ("planHistLongCkMin", pct),
+                      "PlanHistLongCkMax": ("planHistLongCkMax", pct)}
 TF_GROUPS = {0.5: "TfWeak", 0.997: "TfStrong"}  # transformer, K = 4 frames, data with blocked moves
 
 
@@ -238,6 +247,8 @@ def write_dense(root: Path, groups: dict, out: Path) -> None:
         run = root / f"gate_cnn_r{p:g}_b0.5_K4_n1000_wd0.1_dense"
         rows = read_jsonl(run / "metrics.jsonl")
         sparse = [r for r in groups.get((p, 4), []) if r["seed"] == 0]
+        sp = sparse[0]["switch"] if sparse and sparse[0]["switch"] is not None else None
+        lines.append(f"\\newcommand{{\\{g}SparseSwitch}}{{{steps_str(sp) if sp is not None else '--'}}}")
         if not (run / "done.json").exists() or not rows:
             lines += [f"\\newcommand{{\\{g}{k}}}{{--}}" for k in ("Switch", "PeakHabit", "PeakHabitStep")]
             continue

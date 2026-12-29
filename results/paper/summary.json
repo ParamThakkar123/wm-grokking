@@ -28,6 +28,9 @@
    "planHistLate": null,
    "planHistLong": null,
    "plan_hist_at98": null,
+   "planHistLongN": null,
+   "planHistLongCkMin": null,
+   "planHistLongCkMax": null,
    "planP200Early": null,
    "planP200Mid": null,
    "planP200Late": null
@@ -60,6 +63,9 @@
    "planHistLate": null,
    "planHistLong": null,
    "plan_hist_at98": null,
+   "planHistLongN": null,
+   "planHistLongCkMin": null,
+   "planHistLongCkMax": null,
    "planP200Early": null,
    "planP200Mid": null,
    "planP200Late": null
@@ -92,6 +98,9 @@
    "planHistLate": null,
    "planHistLong": null,
    "plan_hist_at98": null,
+   "planHistLongN": null,
+   "planHistLongCkMin": null,
+   "planHistLongCkMax": null,
    "planP200Early": null,
    "planP200Mid": null,
    "planP200Late": null
@@ -124,6 +133,9 @@
    "planHistLate": 0.7,
    "planHistLong": NaN,
    "plan_hist_at98": 0.28,
+   "planHistLongN": null,
+   "planHistLongCkMin": null,
+   "planHistLongCkMax": null,
    "planP200Early": 0.5307142857142857,
    "planP200Mid": 0.8208333333333333,
    "planP200Late": 0.8357142857142856
@@ -156,6 +168,9 @@
    "planHistLate": 0.6685714285714287,
    "planHistLong": NaN,
    "plan_hist_at98": 0.08,
+   "planHistLongN": null,
+   "planHistLongCkMin": null,
+   "planHistLongCkMax": null,
    "planP200Early": 0.46642857142857147,
    "planP200Mid": 0.8833333333333333,
    "planP200Late": 0.8335714285714284
@@ -188,6 +203,9 @@
    "planHistLate": 0.5914285714285715,
    "planHistLong": NaN,
    "plan_hist_at98": 0.08,
+   "planHistLongN": null,
+   "planHistLongCkMin": null,
+   "planHistLongCkMax": null,
    "planP200Early": 0.47857142857142854,
    "planP200Mid": 0.705,
    "planP200Late": 0.8192857142857142
@@ -220,6 +238,9 @@
    "planHistLate": null,
    "planHistLong": null,
    "plan_hist_at98": null,
+   "planHistLongN": null,
+   "planHistLongCkMin": null,
+   "planHistLongCkMax": null,
    "planP200Early": null,
    "planP200Mid": null,
    "planP200Late": null
@@ -252,6 +273,9 @@
    "planHistLate": null,
    "planHistLong": null,
    "plan_hist_at98": null,
+   "planHistLongN": null,
+   "planHistLongCkMin": null,
+   "planHistLongCkMax": null,
    "planP200Early": null,
    "planP200Mid": null,
    "planP200Late": null
@@ -284,6 +308,9 @@
    "planHistLate": null,
    "planHistLong": null,
    "plan_hist_at98": null,
+   "planHistLongN": null,
+   "planHistLongCkMin": null,
+   "planHistLongCkMax": null,
    "planP200Early": null,
    "planP200Mid": null,
    "planP200Late": null
@@ -316,6 +343,9 @@
    "planHistLate": 0.72,
    "planHistLong": NaN,
    "plan_hist_at98": 0.06,
+   "planHistLongN": null,
+   "planHistLongCkMin": null,
+   "planHistLongCkMax": null,
    "planP200Early": 0.55,
    "planP200Mid": 0.7208333333333333,
    "planP200Late": 0.8264285714285714
@@ -348,6 +378,9 @@
    "planHistLate": 0.7971428571428572,
    "planHistLong": NaN,
    "plan_hist_at98": 0.04,
+   "planHistLongN": null,
+   "planHistLongCkMin": null,
+   "planHistLongCkMax": null,
    "planP200Early": 0.8235714285714286,
    "planP200Mid": 0.835,
    "planP200Late": 0.8007142857142858
@@ -380,6 +413,9 @@
    "planHistLate": 0.7999999999999999,
    "planHistLong": NaN,
    "plan_hist_at98": 0.02,
+   "planHistLongN": null,
+   "planHistLongCkMin": null,
+   "planHistLongCkMax": null,
    "planP200Early": 0.7264285714285714,
    "planP200Mid": 0.8241666666666667,
    "planP200Late": 0.8007142857142858
@@ -412,6 +448,9 @@
    "planHistLate": 0.5485714285714286,
    "planHistLong": NaN,
    "plan_hist_at98": 0.08,
+   "planHistLongN": null,
+   "planHistLongCkMin": null,
+   "planHistLongCkMax": null,
    "planP200Early": 0.635,
    "planP200Mid": 0.7566666666666667,
    "planP200Late": 0.7421428571428572
@@ -444,6 +483,9 @@
    "planHistLate": 0.7057142857142857,
    "planHistLong": NaN,
    "plan_hist_at98": 0.08,
+   "planHistLongN": null,
+   "planHistLongCkMin": null,
+   "planHistLongCkMax": null,
    "planP200Early": 0.6935714285714286,
    "planP200Mid": 0.8933333333333332,
    "planP200Late": 0.8621428571428572
@@ -476,6 +518,9 @@
    "planHistLate": 0.6428571428571429,
    "planHistLong": NaN,
    "plan_hist_at98": 0.04,
+   "planHistLongN": null,
+   "planHistLongCkMin": null,
+   "planHistLongCkMax": null,
    "planP200Early": 0.59,
    "planP200Mid": 0.7366666666666667,
    "planP200Late": 0.7942857142857143
