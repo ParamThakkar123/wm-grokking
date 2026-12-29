@@ -140,7 +140,7 @@ immovable box, and the correct prediction is that nothing changes.}\label{fig:ov
   accuracy is near perfect long before planning works, whatever the habit strength.
   Two kinds of transition, blocked moves and pushes, account for almost all of the
   gap: with the true rule in place of the model's predictions for them, planning at
-  the first checkpoint with 98\% held-out accuracy rises from
+  the first checkpoint with 98\% held-out accuracy rises on average from
   \DiagAtNinetyEightPlanLo--\DiagAtNinetyEightPlanHi\% to
   \DiagAtNinetyEightBothLo--\DiagAtNinetyEightBothHi\%, while correcting plain moves
   changes nothing (Section~\ref{sec:planning}). The
@@ -219,7 +219,8 @@ move that does. With probability $p_{\mathrm{bump}}=0.5$ it first bumps once int
 obstacle that has just appeared ahead (a repeat of its move that changes nothing)
 before turning. We use $\prep\in\{0.5, 0.9, 0.997\}$. Repeats are
 \WeakRepeatShare\%, \MediumRepeatShare\% and \StrongRepeatShare\% of moves, and
-blocked moves \StrongBlockedShare\% in each.% equal for all three p (numbers.tex)
+% Blocked shares are equal for all three p (numbers.tex); revisit if the data change.
+blocked moves \StrongBlockedShare\% in each.
 Each dataset has \TrainEpisodes{} training episodes of \EpisodeSteps{} steps; models
 train on 1{,}000 of them (32{,}000 transitions). Held-out episodes use new layouts and
 the same collector; all splits are checked for zero overlap with training.
@@ -547,11 +548,15 @@ For world models trained on agent data, one-step accuracy on held-out data from 
 same agent is a weak signal: it is high while the model follows the agent's habit,
 and long before rare transitions such as blocked moves are right. Counterfactual
 swaps measure whether the model reads the action, which a planner needs, and are cheap when the simulator is available.
-Two practical points follow from our runs. First, score swaps that change nothing
+Three practical points follow from our runs. First, score swaps that change nothing
 separately from swaps that do: averaging them hides a blocked-move failure behind a
 good overall number. Second, the collector's coverage matters more than its habit
 for planning: a collector that never bumps into obstacles gives the model no example
-of a blocked move at all.
+of a blocked move at all. Third, to find out why planning fails, plan again with the
+true rule answering one kind of transition at a time. In our runs this placed almost
+the whole planning gap on blocked moves and pushes (Section~\ref{sec:planning}), which
+neither held-out accuracy nor the swap probe showed; like the probe, it is cheap when
+the simulator is available.
 
 We also asked which training-time measure follows planning success, over the \MeasNRuns{} CNN runs with $K=4$ (all data variants, weight decays and data sizes; \MeasNCheckpoints{} checkpoints from step \MeasMinStep; Spearman correlation). None is a usable stand-in. Held-out accuracy is at least \MeasHigh\% at \MeasHeldOutNHigh{} of these checkpoints, where planning ranges from \MeasHeldOutPlanMin\% to \MeasHeldOutPlanMax\%; its correlation with planning (\MeasHeldOutRho{} pooled over runs, \MeasHeldOutMedianRho{} within runs) comes from differences above \MeasHigh\%. Blocked swaps on the shared sets correlate about as well within runs (\MeasSharedBlockedMedianRho) but not across runs (\MeasSharedBlockedRho{} pooled), and where they are at least \MeasHigh\% planning still ranges from \MeasSharedBlockedPlanMin\% to \MeasSharedBlockedPlanMax\%. Training time alone gives \MeasStepMedianRho{} within runs, so most of the within-run agreement is shared progress over training.
 
@@ -608,8 +613,8 @@ swaps right. Other columns as in Table~\ref{tab:main}.}\label{tab:tf}
 \end{table}
 
 Two results carry over from the CNN. First, the habit phase: at $\prep=0.997$ the
-transformer reaches \TfStrongBlindHeldout\% exact held-out accuracy while ignoring the
-action and follows the habit on up to \TfStrongPeakHabit\% of swaps, against
+transformer reaches \TfStrongBlindHeldout\% exact held-out accuracy while getting under 5\%
+of moving swaps right and follows the habit on up to \TfStrongPeakHabit\% of swaps, against
 \TfWeakBlindHeldout\% and \TfWeakPeakHabit\% at $\prep=0.5$. Second, the planning lag,
 which is longer: at the first checkpoint where held-out accuracy reaches 98\% it solves
 \TfWeakPlanAtNinetyEight\% ($\prep=0.5$) and \TfStrongPlanAtNinetyEight\% ($\prep=0.997$)
@@ -632,7 +637,7 @@ on at most \TfPeakHabit\% of swaps, and it gets no blocked swap right.
 
 \section{Weight decay and data size: seed ranges}\label{app:axes}
 Table~\ref{tab:axes-range} repeats the runs of Table~\ref{tab:axes} with the range
-over seeds in brackets and the remaining windows.
+over seeds in parentheses and the remaining windows.
 
 \begin{table}[h]\centering\small
 \resizebox{\linewidth}{!}{%

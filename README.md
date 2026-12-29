@@ -213,9 +213,11 @@ python -m wm_grokking.common_swap runs/gate_dreamer3_* --sets data/habit/push_r0
 for r in runs/gate_cnn_r{0.5,0.9,0.997}_b0.5_K4_n1000_wd0.1{,_s1,_s2}; do
   python -m wm_grokking.analyze $r --planning 200 --tag p200 --plan-only --steps 700:20001
 done
-# Copy results, then path-history planning, all macros, figures and the PDF
+# Copy results, then path-history planning, the per-class planning audit, all macros,
+# figures and the PDF; copy again so the audit's rows reach results/runs
 python -m wm_grokking.sync_results
 bash scripts/paper_update.sh
+python -m wm_grokking.sync_results
 ```
 
 The pilot runs on data without blocked moves (Appendix A) come from `scripts/pilot2_queue.sh`.
