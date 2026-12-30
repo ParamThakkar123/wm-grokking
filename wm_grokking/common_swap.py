@@ -47,8 +47,9 @@ def main(argv: list[str] | None = None) -> None:
     if len({Path(d).name for d in args.sets}) != len(args.sets):
         ap.error("--sets need distinct directory names")
     specs = {d: G.spec_from_manifest(read_manifest(d)) for d in {*args.sets, *(c["data"] for c in configs)}}
-    if any(s.name != "pushworld" for s in specs.values()):
-        ap.error("Push-world only")
+    worlds = {s.name for s in specs.values()}
+    if len(worlds) != 1 or not worlds <= {"pushworld", "iceworld"}:
+        ap.error(f"runs and sets must all be Push-world or all Ice-world, got {sorted(worlds)}")
     if len({tuple(sorted(int(x) for x in s.holdout_enc)) for s in specs.values()}) != 1:
         ap.error("the datasets hold out different configurations")
 

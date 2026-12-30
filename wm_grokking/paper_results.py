@@ -44,9 +44,9 @@ THR = 0.95
 P200_FROM = 700  # first checkpoint step re-scored on 200 planning levels
 
 
-def blocked(row: dict) -> float:
+def blocked(row: dict, sets: tuple[str, ...] = SETS) -> float:
     """Blocked-swap accuracy averaged over the two shared swap sets."""
-    return float(np.mean([row[f"{s}/blocked_acc"] for s in SETS]))
+    return float(np.mean([row[f"{s}/blocked_acc"] for s in sets]))
 
 
 def window_mean(steps: list[int], vals: list[float], lo: int, hi: int) -> float:
@@ -54,8 +54,10 @@ def window_mean(steps: list[int], vals: list[float], lo: int, hi: int) -> float:
     return float(np.mean(v)) if v else float("nan")
 
 
-def summarise(run: Path) -> dict:
-    m = NAME.match(run.name)
+def summarise(run: Path, sets: tuple[str, ...] = SETS, name: re.Pattern = NAME) -> dict:
+    """Per-run numbers. ``sets`` and ``name``: the shared swap sets and run-name pattern
+    (Push-world's by default; ice_results passes Ice-world's)."""
+    m = name.match(run.name)
     assert m is not None, run.name
     p, k, seed = float(m["p"]), int(m["k"]), int(m["s"] or 0)
     rows = read_jsonl(run / "metrics.jsonl")
@@ -79,7 +81,7 @@ def summarise(run: Path) -> dict:
 
     cs = read_jsonl(run / "common_swap.jsonl")
     cst = [r["step"] for r in cs]
-    b = [blocked(r) for r in cs]
+    b = [blocked(r, sets) for r in cs]
     an = read_jsonl(run / "analysis.jsonl")
     ast = [r["step"] for r in an]
     plan = [r["plan_success"] for r in an]

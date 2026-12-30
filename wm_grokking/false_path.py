@@ -379,7 +379,7 @@ def main(argv: list[str] | None = None) -> None:
         from wm_grokking.data.dataset import load_split
 
         walls = {(st[0] == P.WALL).tobytes() for st in load_split(args.exclude_data, "train").states}
-    ps = make_planning_set(args.levels, **PLANNING_SET, exclude_layouts=walls)
+    ps = make_planning_set(args.levels, "pushworld", **PLANNING_SET, exclude_layouts=walls)
 
     qs = sorted({float(q) for q in args.q} | {0.0})  # q = 0 gives M
     rows_path = out / "rows.jsonl"

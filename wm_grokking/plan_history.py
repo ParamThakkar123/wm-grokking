@@ -43,7 +43,7 @@ def main(argv: list[str] | None = None) -> None:
             continue
         info = load_info(config["data"])
         walls = {(st[0] == P.WALL).tobytes() for st in load_split(config["data"], "train").states}
-        ps = make_planning_set(args.planning, seed=0, exclude_layouts=walls)
+        ps = make_planning_set(args.planning, info.name, seed=0, exclude_layouts=walls)
         out = run / "plan_history.jsonl"
         done = {r["step"] for r in read_jsonl(out)}
         for ckpt in sorted((run / "ckpt").glob("step_*.pt")):
@@ -51,7 +51,7 @@ def main(argv: list[str] | None = None) -> None:
             if step in done:
                 continue
             predict = M.model_predictor(model, device, batch=args.batch)
-            row = {"step": step, **evaluate_planning(lambda x, y: predict(x, y)["grid"], ps, history=k)}
+            row = {"step": step, **evaluate_planning(lambda x, y: predict(x, y)["grid"], ps, info.name, history=k)}
             with open(out, "a") as fh:
                 fh.write(json.dumps(row) + "\n")
         print(f"{run.name}: {len(read_jsonl(out))} checkpoints", flush=True)

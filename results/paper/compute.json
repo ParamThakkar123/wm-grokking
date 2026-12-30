@@ -3,7 +3,10 @@
   "ComputeNCnn": "46",
   "ComputeNTf": "2",
   "ComputeNDreamer": "4",
-  "ComputeNMain": "52",
+  "ComputeNIce": "12",
+  "ComputeNMain": "64",
+  "ComputeIceMinutesMin": "17",
+  "ComputeIceMinutesMax": "23",
   "ComputeCnnMinutesMin": "16",
   "ComputeCnnMinutesMax": "103",
   "ComputeCnnMinutesMedian": "17",
@@ -12,14 +15,14 @@
   "ComputeTfHoursMax": "5.4",
   "ComputeDreamerHoursMin": "1.4",
   "ComputeDreamerHoursMax": "2.1",
-  "ComputeMainHours": "32.9",
+  "ComputeMainHours": "36.5",
   "ComputeNPilots": "6",
   "ComputePilotHours": "12.9",
   "ComputeNOther": "5",
   "ComputeOtherHours": "8.2",
   "ComputeNCpu": "3",
   "ComputeCpuHours": "3.8",
-  "ComputeGpuHours": "54.0"
+  "ComputeGpuHours": "57.6"
  },
  "main": [
   {
@@ -484,6 +487,114 @@
   {
    "run": "gate_dreamer3_r0.997_b0.5_K4_n1000_wd1",
    "seconds": 7645.4,
+   "segments": 1,
+   "last_step": 20000,
+   "steps": 20000,
+   "device": "cuda",
+   "done": true
+  },
+  {
+   "run": "ice_cnn_r0.5_b0.5_K1_n1000_wd0.1",
+   "seconds": 1009.2,
+   "segments": 1,
+   "last_step": 20000,
+   "steps": 20000,
+   "device": "cuda",
+   "done": true
+  },
+  {
+   "run": "ice_cnn_r0.5_b0.5_K1_n1000_wd0.1_s1",
+   "seconds": 1006.1,
+   "segments": 1,
+   "last_step": 20000,
+   "steps": 20000,
+   "device": "cuda",
+   "done": true
+  },
+  {
+   "run": "ice_cnn_r0.5_b0.5_K1_n1000_wd0.1_s2",
+   "seconds": 1373.8,
+   "segments": 2,
+   "last_step": 20000,
+   "steps": 20000,
+   "device": "cuda",
+   "done": true
+  },
+  {
+   "run": "ice_cnn_r0.5_b0.5_K4_n1000_wd0.1",
+   "seconds": 1039.6,
+   "segments": 1,
+   "last_step": 20000,
+   "steps": 20000,
+   "device": "cuda",
+   "done": true
+  },
+  {
+   "run": "ice_cnn_r0.5_b0.5_K4_n1000_wd0.1_s1",
+   "seconds": 1093.1,
+   "segments": 1,
+   "last_step": 20000,
+   "steps": 20000,
+   "device": "cuda",
+   "done": true
+  },
+  {
+   "run": "ice_cnn_r0.5_b0.5_K4_n1000_wd0.1_s2",
+   "seconds": 1091.6,
+   "segments": 1,
+   "last_step": 20000,
+   "steps": 20000,
+   "device": "cuda",
+   "done": true
+  },
+  {
+   "run": "ice_cnn_r0.997_b0.5_K1_n1000_wd0.1",
+   "seconds": 1031.0,
+   "segments": 1,
+   "last_step": 20000,
+   "steps": 20000,
+   "device": "cuda",
+   "done": true
+  },
+  {
+   "run": "ice_cnn_r0.997_b0.5_K1_n1000_wd0.1_s1",
+   "seconds": 992.1999999999999,
+   "segments": 2,
+   "last_step": 20000,
+   "steps": 20000,
+   "device": "cuda",
+   "done": true
+  },
+  {
+   "run": "ice_cnn_r0.997_b0.5_K1_n1000_wd0.1_s2",
+   "seconds": 1284.2,
+   "segments": 1,
+   "last_step": 20000,
+   "steps": 20000,
+   "device": "cuda",
+   "done": true
+  },
+  {
+   "run": "ice_cnn_r0.997_b0.5_K4_n1000_wd0.1",
+   "seconds": 1052.0,
+   "segments": 1,
+   "last_step": 20000,
+   "steps": 20000,
+   "device": "cuda",
+   "done": true
+  },
+  {
+   "run": "ice_cnn_r0.997_b0.5_K4_n1000_wd0.1_s1",
+   "seconds": 1096.2,
+   "segments": 1,
+   "last_step": 20000,
+   "steps": 20000,
+   "device": "cuda",
+   "done": true
+  },
+  {
+   "run": "ice_cnn_r0.997_b0.5_K4_n1000_wd0.1_s2",
+   "seconds": 1033.2,
    "segments": 1,
    "last_step": 20000,
    "steps": 20000,

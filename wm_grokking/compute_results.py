@@ -22,7 +22,7 @@ import statistics
 from pathlib import Path
 
 # Runs in the paper's main text and appendices (B--E); pilots of Appendix A and B.
-MAIN = [re.compile(p) for p in (r"gate_cnn_.*", r"gate_tf_.*", r"gate_dreamer3_.*")]
+MAIN = [re.compile(p) for p in (r"gate_cnn_.*", r"gate_tf_.*", r"gate_dreamer3_.*", r"ice_cnn_.*")]
 PILOTS_REPORTED = ("pilot_habit_cnn_r0.5_K1_n1000_wd0.1", "pilot_habit_cnn_r0.97_K1_n1000_wd0.1",
                    "pilot_habit_cnn_r0.5_K4_n1000_wd0.1", "pilot_habit_cnn_r0.97_K4_n1000_wd0.1",
                    "pilot2_cnn_r0.997_K4fo_n1000_wd0.1", "pilot2_tf_r0.97_K4pa_n1000_wd0.1")
@@ -77,7 +77,8 @@ def main(argv: list[str] | None = None) -> None:
     cnn_full = [r for r in cnn if r["steps"] == 20000]
     tf = pick(lambda r: is_main(r) and r["run"].startswith("gate_tf_"))
     dreamer = pick(lambda r: is_main(r) and r["run"].startswith("gate_dreamer3_"))
-    main_runs = cnn + tf + dreamer
+    ice = pick(lambda r: is_main(r) and r["run"].startswith("ice_cnn_"))
+    main_runs = cnn + tf + dreamer + ice
     pilots = pick(lambda r: r["run"] in PILOTS_REPORTED)
     other = pick(lambda r: r not in main_runs and r not in pilots)
     assert len(pilots) == len(PILOTS_REPORTED), [r["run"] for r in pilots]
@@ -86,7 +87,9 @@ def main(argv: list[str] | None = None) -> None:
     cnn_s = [r["seconds"] for r in cnn_full]
     m = {
         "ComputeNCnn": str(len(cnn)), "ComputeNTf": str(len(tf)), "ComputeNDreamer": str(len(dreamer)),
-        "ComputeNMain": str(len(main_runs)),
+        "ComputeNIce": str(len(ice)), "ComputeNMain": str(len(main_runs)),
+        "ComputeIceMinutesMin": minutes(min(r["seconds"] for r in ice)),
+        "ComputeIceMinutesMax": minutes(max(r["seconds"] for r in ice)),
         "ComputeCnnMinutesMin": minutes(min(cnn_s)), "ComputeCnnMinutesMax": minutes(max(cnn_s)),
         "ComputeCnnMinutesMedian": minutes(statistics.median(cnn_s)),
         "ComputeNCnnFull": str(len(cnn_full)),

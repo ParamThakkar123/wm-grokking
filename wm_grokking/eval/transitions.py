@@ -1,7 +1,8 @@
-"""Push-world transition classes, from the local configuration ahead of the agent.
+"""Box-world transition classes, from the local configuration ahead of the agent.
 
     walk          floor or target ahead: the agent moves
     push          box ahead with floor or target behind it: box and agent move
+                  (in Ice-world the box slides on)
     blocked_wall  wall or the grid edge ahead: nothing changes
     blocked_box   box ahead with no free cell behind it: nothing changes
     invalid       the grid does not have exactly one agent (an imagined grid
@@ -14,6 +15,7 @@ from __future__ import annotations
 import numpy as np
 
 from wm_grokking.envs import pushworld as P
+from wm_grokking.envs import rules
 
 CLASSES = ("walk", "push", "blocked_wall", "blocked_box", "invalid")
 WALK, PUSH, BLOCKED_WALL, BLOCKED_BOX, INVALID = range(len(CLASSES))
@@ -43,13 +45,13 @@ def classify(s: np.ndarray, a: np.ndarray) -> np.ndarray:
     return out
 
 
-def true_next(s: np.ndarray, a: np.ndarray, cls: np.ndarray | None = None) -> np.ndarray:
-    """The exact rule; invalid grids map to themselves."""
+def true_next(s: np.ndarray, a: np.ndarray, env: str, cls: np.ndarray | None = None) -> np.ndarray:
+    """The exact rule of box world ``env``; invalid grids map to themselves."""
     s = np.asarray(s, dtype=np.uint8)
     a = np.asarray(a, dtype=np.int64).reshape(-1)
     cls = classify(s, a) if cls is None else cls
     out = s.copy()
     ok = cls != INVALID
     if ok.any():
-        out[ok] = P.transition(s[ok], a[ok])
+        out[ok] = rules(env).transition(s[ok], a[ok])
     return out

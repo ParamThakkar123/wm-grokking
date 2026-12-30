@@ -24,6 +24,7 @@ from wm_grokking.data.dataset import load_info, load_split
 from wm_grokking.envs import pushworld as P
 from wm_grokking.eval import metrics as M
 from wm_grokking.eval.plan_diag import CachedStep, diagnose
+from wm_grokking.envs import BOX_WORLDS
 from wm_grokking.eval.planning import make_planning_set
 from wm_grokking.summarize import read_jsonl
 
@@ -48,16 +49,16 @@ def main(argv: list[str] | None = None) -> None:
         cfg_path = run / "config.json"
         config = json.loads(cfg_path.read_text()) if cfg_path.exists() else {}
         ckpts = sorted((run / "ckpt").glob("step_*.pt"))
-        if ("data" not in config or config.get("env") not in (None, "pushworld")
+        if ("data" not in config or config.get("env") not in (None, *BOX_WORLDS)
                 or config.get("model") == "dreamer3" or not ckpts):
             skipped.append(run.name)
             continue
         info = load_info(config["data"])
-        if info.name != "pushworld":
+        if info.name not in BOX_WORLDS:
             skipped.append(run.name)
             continue
         walls = {(st[0] == P.WALL).tobytes() for st in load_split(config["data"], "train").states}
-        ps = make_planning_set(args.planning, seed=0, exclude_layouts=walls)
+        ps = make_planning_set(args.planning, info.name, seed=0, exclude_layouts=walls)
         out = run / (f"plan_diag_{args.tag}.jsonl" if args.tag else "plan_diag.jsonl")
         done = {r["step"] for r in read_jsonl(out)}
         steps = {p: int(p.stem.split("_")[1]) for p in ckpts}
@@ -69,7 +70,8 @@ def main(argv: list[str] | None = None) -> None:
             model, step = load_model(ckpt, info, device)
             predict = M.model_predictor(model, device, batch=args.batch)
             row = {"step": step, "levels": args.planning,
-                   **diagnose(CachedStep(lambda x, y: predict(x, y)["grid"]), ps, max_nodes=args.max_nodes),
+                   **diagnose(CachedStep(lambda x, y: predict(x, y)["grid"]), ps, info.name,
+                              max_nodes=args.max_nodes),
                    "seconds": round(time.time() - t0, 1)}
             with open(out, "a") as fh:
                 fh.write(json.dumps(row) + "\n")
@@ -78,7 +80,7 @@ def main(argv: list[str] | None = None) -> None:
                                         or k.startswith("plan_success_fix")}), flush=True)
         print(f"{run.name}: {len(read_jsonl(out))} checkpoints in {out.name}", flush=True)
     if skipped:
-        print("skipped (not a Push-world model run with checkpoints):", " ".join(skipped), flush=True)
+        print("skipped (not a box-world model run with checkpoints):", " ".join(skipped), flush=True)
 
 
 if __name__ == "__main__":

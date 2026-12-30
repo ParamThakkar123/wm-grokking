@@ -36,6 +36,7 @@ from __future__ import annotations
 import numpy as np
 
 from wm_grokking.envs import pushworld as P
+from wm_grokking.envs import rules
 from wm_grokking.eval import transitions as TR
 from wm_grokking.eval.planning import PlanningSet, bfs_plan, evaluate_planning
 
@@ -76,8 +77,8 @@ class CachedStep:
         return np.frombuffer(b"".join(self.cache[k] for k in keys), np.uint8).reshape(s.shape).copy()
 
 
-def oracle_step(step, fix):
-    """The exact rule for queries whose class is in ``fix``, ``step`` for the rest."""
+def oracle_step(step, fix, env: str):
+    """The exact rule of ``env`` for queries whose class is in ``fix``, ``step`` for the rest."""
     unknown = set(fix) - set(TR.CLASSES)
     if unknown:
         raise ValueError(f"unknown transition classes {sorted(unknown)}")
@@ -90,7 +91,7 @@ def oracle_step(step, fix):
         rule = np.isin(cls, ids)
         out = np.empty_like(s)
         if rule.any():
-            out[rule] = TR.true_next(s[rule], a[rule], cls[rule])
+            out[rule] = TR.true_next(s[rule], a[rule], env, cls[rule])
         if (~rule).any():
             out[~rule] = step(s[~rule], a[~rule])
         return out
@@ -98,10 +99,10 @@ def oracle_step(step, fix):
     return f
 
 
-def _scores(s, a, pred):
+def _scores(s, a, pred, env: str):
     """Per query: class, wrong, permissive, restrictive."""
     cls = TR.classify(s, a)
-    truth = TR.true_next(s, a, cls)
+    truth = TR.true_next(s, a, env, cls)
     flat = lambda x: x.reshape(len(x), -1)  # noqa: E731
     wrong = (flat(pred) != flat(truth)).any(1)
     same_t = (flat(truth) == flat(s)).all(1)
@@ -113,7 +114,7 @@ def _rate(x: int, n: int) -> float:
     return x / n if n else float("nan")
 
 
-def _level(step, g: np.ndarray, opt: int, max_nodes: int) -> dict:
+def _level(step, g: np.ndarray, opt: int, max_nodes: int, env: str) -> dict:
     """Raw counts for one level."""
     k = len(TR.CLASSES)
     c = {name: np.zeros(k, np.int64) for name in ("n", "err", "perm", "restr", "path_n", "path_err")}
@@ -127,7 +128,7 @@ def _level(step, g: np.ndarray, opt: int, max_nodes: int) -> dict:
 
     plan = bfs_plan(rec, g, opt + 4, max_nodes)
     if log:
-        cls, wrong, pm, rs = _scores(*(np.concatenate(x) for x in zip(*log)))
+        cls, wrong, pm, rs = _scores(*(np.concatenate(x) for x in zip(*log)), env)
         for name, w in (("n", None), ("err", wrong), ("perm", pm), ("restr", rs)):
             c[name] += np.bincount(cls, w, minlength=k).astype(np.int64)
     if plan is None:
@@ -136,7 +137,7 @@ def _level(step, g: np.ndarray, opt: int, max_nodes: int) -> dict:
     c["found"] = 1
     real, ok = g, False
     for a in plan:
-        real = P.transition(real, a)
+        real = rules(env).transition(real, a)
         if P.is_solved(real):
             ok = True
             break
@@ -145,7 +146,7 @@ def _level(step, g: np.ndarray, opt: int, max_nodes: int) -> dict:
     for a in plan:  # the planner's own predictions along the plan
         s, act = imagined[None], np.array([a])
         pred = step(s, act)
-        cls, wrong, _, _ = _scores(s, act, pred)
+        cls, wrong, _, _ = _scores(s, act, pred, env)
         c["path_n"][cls[0]] += 1
         c["path_err"][cls[0]] += int(wrong[0])
         if first is None:
@@ -187,18 +188,19 @@ def _ratio(x: float, y: float) -> float:
     return x / y if y and y == y and x == x else float("nan")
 
 
-def audit(step, ps: PlanningSet, max_nodes: int = 50_000) -> dict:
-    return _summary([_level(step, g, int(opt), max_nodes) for g, opt in zip(ps.levels, ps.optimal)])
+def audit(step, ps: PlanningSet, env: str, max_nodes: int = 50_000) -> dict:
+    return _summary([_level(step, g, int(opt), max_nodes, env) for g, opt in zip(ps.levels, ps.optimal)])
 
 
-def diagnose(step, ps: PlanningSet, fixes=DEFAULT_FIXES, max_nodes: int = 50_000) -> dict:
+def diagnose(step, ps: PlanningSet, env: str, fixes=DEFAULT_FIXES, max_nodes: int = 50_000) -> dict:
     """``audit`` plus the fixes, level by level; a CachedStep is cleared after each level."""
     counts, wins = [], {fix: 0 for fix in fixes}
     for g, opt in zip(ps.levels, ps.optimal):
-        counts.append(_level(step, g, int(opt), max_nodes))
+        counts.append(_level(step, g, int(opt), max_nodes, env))
         one = PlanningSet(g[None], np.array([opt]))
         for fix in fixes:
-            wins[fix] += evaluate_planning(oracle_step(step, set(fix)), one, max_nodes=max_nodes)["plan_success"]
+            wins[fix] += evaluate_planning(oracle_step(step, set(fix), env), one, env,
+                                           max_nodes=max_nodes)["plan_success"]
         if isinstance(step, CachedStep):
             step.clear()
     row = _summary(counts)

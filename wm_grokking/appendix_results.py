@@ -77,6 +77,8 @@ def main(argv: list[str] | None = None) -> None:
     for (run, tag, lab), c in zip(runs, configs):
         data = c["data"]
         info, spec = load_info(data), G.spec_from_manifest(read_manifest(data))
+        if info.name != "pushworld":
+            raise SystemExit(f"{run}: appendix_results is Push-world only, got {info.name}")
         assert getattr(spec, "p_bump", 0) == 0, f"{run.name}: data has bumps"
         k = c.get("history", 1)
         h = M.Hist(k, info.n_actions)
@@ -97,7 +99,7 @@ def main(argv: list[str] | None = None) -> None:
         row |= {"moving": float(np.mean(mv)), "blocked": float(np.mean(bl))}
 
         walls = {(st[0] == P.WALL).tobytes() for st in train.states}
-        ps = make_planning_set(args.planning, seed=0, exclude_layouts=walls)
+        ps = make_planning_set(args.planning, "pushworld", seed=0, exclude_layouts=walls)
 
         def raw(x, y):
             return predict(x, y)["grid"]
@@ -109,9 +111,10 @@ def main(argv: list[str] | None = None) -> None:
             g[b] = cur[b]
             return g
 
-        row["plan"] = evaluate_planning(raw, ps)["plan_success"]
-        row["plan_corrected"] = evaluate_planning(corrected, ps)["plan_success"]
-        row["plan_history"] = evaluate_planning(raw, ps, history=k)["plan_success"] if k > 1 else None
+        row["plan"] = evaluate_planning(raw, ps, "pushworld")["plan_success"]
+        row["plan_corrected"] = evaluate_planning(corrected, ps, "pushworld")["plan_success"]
+        row["plan_history"] = (evaluate_planning(raw, ps, "pushworld", history=k)["plan_success"]
+                               if k > 1 else None)
         print(json.dumps({x: (round(v, 3) if isinstance(v, float) else v) for x, v in row.items()}), flush=True)
         rows.append(row)
 

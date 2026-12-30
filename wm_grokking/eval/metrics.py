@@ -55,6 +55,7 @@ import torch
 from wm_grokking.data.dataset import EnvInfo, Split, transitions
 from wm_grokking.envs import life as L
 from wm_grokking.envs import pushworld as P
+from wm_grokking.envs import rules
 
 Prediction = dict[str, np.ndarray]  # "grid" (B,H,W) uint8 [, "reward" (B,), "solved" (B,)]
 # predict(s, a) with s (B,H,W); history models are called as predict(ctx, a, past)
@@ -80,7 +81,7 @@ def exact_predictor(info: EnvInfo) -> Predictor:
         s = _last(s)
         if info.name == "life":
             return {"grid": L.transition(s, a)}
-        nxt = P.transition(s, a)
+        nxt = rules(info.name).transition(s, a)
         return {"grid": nxt, "reward": P.step_reward(s, nxt), "solved": P.is_solved(nxt)}
 
     return predict

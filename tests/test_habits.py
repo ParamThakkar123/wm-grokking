@@ -337,7 +337,7 @@ def test_effective_repeat_stat():
     """Habit datasets record P(a_t == a_{t-1}) over moving steps, overall and with the heading free."""
     spec = G.PushSpec(policy="habit", p_repeat=0.9, p_bump=0.3, bump_mode="side")
     r, _ = spec.rollout(spec.sample_layouts(np.random.default_rng(0), 40), np.random.default_rng(1))
-    st = G.effective_repeat(r)
+    st = G.effective_repeat(r, P.transition)
     assert 0.8 < st["heading_free"] <= 1.0 and 0.4 < st["all"] < st["heading_free"]
     assert "effective_repeat" in spec.data_stats(r, {"config": np.zeros(0, np.int64)})
     assert "effective_repeat" not in G.PushSpec().data_stats(r, {"config": np.zeros(0, np.int64)})

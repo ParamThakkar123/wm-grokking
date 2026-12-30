@@ -3,8 +3,8 @@
     python -m wm_grokking.sync_results [--runs runs] [--out results/runs]
 
 runs/ is not in git (checkpoints are large), so each author's run outputs stay
-on one machine. This copies each ``gate_*`` run's top-level .json and .jsonl
-files (config, metrics, analysis, common_swap, plan_history, done) and writes
+on one machine. This copies each ``gate_*`` and ``ice_*`` run's top-level .json and .jsonl
+files (config, metrics, analysis, common_swap, plan_history, plan_diag, done) and writes
 ``ckpt_steps.json``, the checkpoint steps, so paper_results can check that a
 copied run is complete without its checkpoints:
 
@@ -34,7 +34,7 @@ def _put(path: Path, data: bytes) -> bool:
 def sync(runs: Path, out: Path) -> list[Path]:
     """Copy every gate run's json/jsonl outputs; return the files written."""
     written = []
-    for run in sorted(runs.glob("gate_*")):
+    for run in sorted([*runs.glob("gate_*"), *runs.glob("ice_*")]):
         if not run.is_dir():
             continue
         dst = out / run.name

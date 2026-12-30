@@ -29,7 +29,7 @@ class EnvInfo:
     n_actions: int
     wrap: bool  # toroidal grid (Life) or bounded (Push-world, off-grid = wall)
     pad_value: int  # cell code that stands for "outside the grid"
-    has_heads: bool  # reward and episode-end heads (Push-world only)
+    has_heads: bool  # reward and episode-end heads (box worlds only)
 
     @property
     def n_cells(self) -> int:
@@ -40,8 +40,8 @@ def env_info(name: str, height: int, width: int) -> EnvInfo:
     if name == "life":
         return EnvInfo("life", height, width, n_values=2, n_actions=height * width + 1,
                        wrap=True, pad_value=0, has_heads=False)
-    if name == "pushworld":
-        return EnvInfo("pushworld", height, width, n_values=7, n_actions=4,
+    if name in ("pushworld", "iceworld"):  # same cells and moves, different push rule
+        return EnvInfo(name, height, width, n_values=7, n_actions=4,
                        wrap=False, pad_value=P.WALL, has_heads=True)
     raise ValueError(f"Unknown env {name!r}")
 

@@ -147,7 +147,7 @@ def test_count_queries():
 
 
 def test_planning_breaks():
-    ps = make_planning_set(5, seed=0)
+    ps = make_planning_set(5, "pushworld", seed=0)
     rows0 = [FP.plan_level("through_wall", 0.0, 0, g, int(o)) for g, o in zip(ps.levels, ps.optimal)]
     rows1 = [FP.plan_level("through_wall", 1.0, 0, g, int(o)) for g, o in zip(ps.levels, ps.optimal)]
     assert all(r["success"] and r["plan_len"] == r["optimal"] for r in rows0)
@@ -156,7 +156,7 @@ def test_planning_breaks():
 
 
 def test_plan_level_failures_are_rows():
-    ps = make_planning_set(2, seed=0)
+    ps = make_planning_set(2, "pushworld", seed=0)
     for kind in KINDS:
         r = FP.plan_level(kind, 1.0, 0, ps.levels[0], int(ps.optimal[0]), max_nodes=20)
         assert r["found"] is False and r["success"] is False and r["plan_len"] is None

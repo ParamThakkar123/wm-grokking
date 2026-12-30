@@ -47,8 +47,8 @@ def _errs_zero(r):
 
 
 def test_exact_model():
-    ps = PL.make_planning_set(5, seed=0)
-    r = D.diagnose(PL.exact_step, ps)
+    ps = PL.make_planning_set(5, "pushworld", seed=0)
+    r = D.diagnose(PL.exact_step("pushworld"), ps, "pushworld")
     assert r["plan_success"] == 1.0 and r["q_invalid/n"] == 0
     assert r["q_walk/n"] > 0 and r["q_blocked_wall/n"] > 0
     assert _errs_zero(r)
@@ -71,10 +71,10 @@ def through_wall(s, a):
 
 
 def test_through_wall_model():
-    ps = PL.make_planning_set(5, seed=0)
-    r = D.diagnose(through_wall, ps)
+    ps = PL.make_planning_set(5, "pushworld", seed=0)
+    r = D.diagnose(through_wall, ps, "pushworld")
     assert r["plan_success"] < 1.0
-    assert r["plan_success"] == PL.evaluate_planning(through_wall, ps)["plan_success"]
+    assert r["plan_success"] == PL.evaluate_planning(through_wall, ps, "pushworld")["plan_success"]
     assert r["q_blocked_wall/permissive"] > 0 and r["q_blocked_wall/restrictive"] == 0
     assert r["q_invalid/n"] == 0
     assert all(r[f"q_{c}/err"] == 0 for c in ("walk", "push", "blocked_box") if r[f"q_{c}/n"])
@@ -92,10 +92,10 @@ def test_cache():
         return P.transition(s, a)
 
     step = D.CachedStep(counting)
-    ps = PL.make_planning_set(3, seed=0)
-    first = D.audit(step, ps)
+    ps = PL.make_planning_set(3, "pushworld", seed=0)
+    first = D.audit(step, ps, "pushworld")
     n = len(seen)
-    second = D.audit(step, ps)
+    second = D.audit(step, ps, "pushworld")
     assert n > 0 and len(seen) == n and max(seen.values()) == 1
     assert json.dumps(first) == json.dumps(second)
     g = ps.levels[:1]
@@ -113,20 +113,20 @@ def test_oracle_step_empty_and_invalid():
         calls.append(len(s))
         return s.copy()
 
-    fixed = D.oracle_step(model, {"walk", "push", "blocked_wall", "blocked_box"})
-    ps = PL.make_planning_set(2, seed=0)
-    assert PL.evaluate_planning(fixed, ps)["plan_success"] == 1.0
+    fixed = D.oracle_step(model, {"walk", "push", "blocked_wall", "blocked_box"}, "pushworld")
+    ps = PL.make_planning_set(2, "pushworld", seed=0)
+    assert PL.evaluate_planning(fixed, ps, "pushworld")["plan_success"] == 1.0
     assert not calls  # every query answered by the rule
     bad = np.zeros((1, 10, 10), np.uint8)
-    assert np.array_equal(D.oracle_step(model, {"invalid"})(bad, np.array([0])), bad)
+    assert np.array_equal(D.oracle_step(model, {"invalid"}, "pushworld")(bad, np.array([0])), bad)
     with pytest.raises(ValueError):
-        D.oracle_step(model, {"teleport"})
+        D.oracle_step(model, {"teleport"}, "pushworld")
 
 
 def test_path_exploit_per_class():
     """Plan transitions scored per class; the failed-plan ratio stops at the first error."""
-    ps = PL.make_planning_set(5, seed=0)
-    r = D.audit(through_wall, ps)
+    ps = PL.make_planning_set(5, "pushworld", seed=0)
+    r = D.audit(through_wall, ps, "pushworld")
     assert r["path_blocked_wall/n"] > 0 and r["path_blocked_wall/err"] == 1.0
     assert r["path_walk/n"] > 0 and r["path_walk/err"] == 0
     assert r["exploit_blocked_wall"] == pytest.approx(1.0 / r["q_blocked_wall/err"])
@@ -150,11 +150,11 @@ def test_diagnose_clears_cache_per_level():
         return P.transition(s, a)
 
     step = D.CachedStep(counting)
-    ps = PL.make_planning_set(3, seed=0)
-    r = D.diagnose(step, ps)
+    ps = PL.make_planning_set(3, "pushworld", seed=0)
+    r = D.diagnose(step, ps, "pushworld")
     assert not step.cache and max(seen.values()) == 1
     assert max(sizes) < len(seen)  # never holds every level's queries at once
-    assert json.dumps(r) == json.dumps(D.diagnose(PL.exact_step, ps))
+    assert json.dumps(r) == json.dumps(D.diagnose(PL.exact_step("pushworld"), ps, "pushworld"))
 
 
 def test_still_context_docstring():

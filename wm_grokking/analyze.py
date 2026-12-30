@@ -33,6 +33,7 @@ from wm_grokking.data.dataset import load_info, load_split, transitions
 from wm_grokking.envs import pushworld as P
 from wm_grokking.eval import metrics as M
 from wm_grokking.eval.internals import internals
+from wm_grokking.envs import BOX_WORLDS
 from wm_grokking.eval.planning import evaluate_planning, make_planning_set
 from wm_grokking.models import build_model
 
@@ -86,10 +87,10 @@ def main(argv: list[str] | None = None) -> None:
 
         _, ev, (replay, null), swaps = load_data(targs)
     ps = None
-    if info.name == "pushworld" and args.planning:
+    if info.name in BOX_WORLDS and args.planning:
         train = load_split(config["data"], "train")
         walls = {(st[0] == P.WALL).tobytes() for st in train.states}
-        ps = make_planning_set(args.planning, seed=0, exclude_layouts=walls)
+        ps = make_planning_set(args.planning, info.name, seed=0, exclude_layouts=walls)
 
     for ckpt in sorted((run / "ckpt").glob("step_*.pt")):
         model, step = load_model(ckpt, info, device)
@@ -106,7 +107,7 @@ def main(argv: list[str] | None = None) -> None:
             row |= internals(model, info, s, a, s1, device)
         if ps is not None:
             predict = M.model_predictor(model, device)
-            row |= evaluate_planning(lambda x, y: predict(x, y)["grid"], ps)
+            row |= evaluate_planning(lambda x, y: predict(x, y)["grid"], ps, info.name)
         with open(out, "a") as fh:
             fh.write(json.dumps(row) + "\n")
         print(json.dumps({k: (round(v, 3) if isinstance(v, float) else v) for k, v in row.items()

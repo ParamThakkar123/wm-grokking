@@ -49,7 +49,7 @@ from pathlib import Path
 
 import numpy as np
 
-MAIN_PROBE = {"life": "window5", "pushworld": "config"}
+MAIN_PROBE = {"life": "window5", "pushworld": "config", "iceworld": "config"}
 
 
 def read_jsonl(p: Path) -> list[dict]:

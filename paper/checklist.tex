@@ -7,7 +7,7 @@
 \item {\bf Claims}
     \item[] Question: Do the main claims made in the abstract and introduction accurately reflect the paper's contributions and scope?
     \item[] Answer: \answerYes{}
-    \item[] Justification: The abstract and introduction state the three findings (habit phase, late blocked moves, planning lag) with the numbers of Section~\ref{sec:habit}--\ref{sec:planning}, and scope them to one grid world; the transformer results and their limits are in Appendix~\ref{app:transformer}, and the DreamerV3 results and theirs in Section~\ref{sec:dreamer} and Appendix~\ref{app:dreamer}.
+    \item[] Justification: The abstract and introduction state the three findings (habit phase, late blocked moves, planning lag) with the numbers of Section~\ref{sec:habit}--\ref{sec:planning}, and scope them to two small grid worlds (Push-world, and Ice-world in Section~\ref{sec:ice}); the transformer results and their limits are in Appendix~\ref{app:transformer}, and the DreamerV3 results and theirs in Section~\ref{sec:dreamer} and Appendix~\ref{app:dreamer}.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that the abstract and introduction do not include the claims made in the paper.
@@ -19,7 +19,7 @@
 \item {\bf Limitations}
     \item[] Question: Does the paper discuss the limitations of the work performed by the authors?
     \item[] Answer: \answerYes{}
-    \item[] Justification: The Limitations section: one small, fully observable environment with exact rules, a CNN in the main results, few seeds, 50 planning levels (200 in a re-score), and one DreamerV3 configuration with one seed per setting that does not generalise to new levels at our data size.
+    \item[] Justification: The Limitations section: two small, fully observable environments with exact rules that differ in one rule, a CNN in the main results, few seeds, 50 planning levels (200 in a re-score), and one DreamerV3 configuration with one seed per setting that does not generalise to new levels at our data size.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that the paper has no limitation while the answer No means that the paper has limitations, but those are not discussed in the paper. 
@@ -114,7 +114,7 @@
 \item {\bf Experiments compute resources}
     \item[] Question: For each experiment, does the paper provide sufficient information on the computer resources (type of compute workers, memory, time of execution) needed to reproduce the experiments?
     \item[] Answer: \answerYes{}
-    \item[] Justification: Appendix~\ref{app:details}: all runs in the paper trained on one laptop GPU (NVIDIA RTX 3050, 4\,GB). It gives logged training times per model (a 20k-step CNN run \ComputeCnnMinutesMin--\ComputeCnnMinutesMax{} minutes, a transformer run \ComputeTfHoursMin{} and \ComputeTfHoursMax{} hours, a DreamerV3 run \ComputeDreamerHoursMin--\ComputeDreamerHoursMax{} hours), the total for the main experiments (\ComputeMainHours{} GPU-hours) and the pilots (\ComputePilotHours{} GPU-hours), and the runs the paper does not report (\ComputeOtherHours{} GPU-hours and preliminary CPU runs). Logged times are lower bounds: scoring after training was not timed, except the per-class planning audit of Section~\ref{sec:planning} (\DiagHours{} GPU-hours).
+    \item[] Justification: Appendix~\ref{app:details}: all runs in the paper trained on one laptop GPU (NVIDIA RTX 3050, 4\,GB). It gives logged training times per model (a 20k-step CNN run \ComputeCnnMinutesMin--\ComputeCnnMinutesMax{} minutes, a transformer run \ComputeTfHoursMin{} and \ComputeTfHoursMax{} hours, a DreamerV3 run \ComputeDreamerHoursMin--\ComputeDreamerHoursMax{} hours, an Ice-world CNN run \ComputeIceMinutesMin--\ComputeIceMinutesMax{} minutes), the total for the main experiments (\ComputeMainHours{} GPU-hours) and the pilots (\ComputePilotHours{} GPU-hours), and the runs the paper does not report (\ComputeOtherHours{} GPU-hours and preliminary CPU runs). Logged times are lower bounds: scoring after training was not timed, except the per-class planning audits of Sections~\ref{sec:planning} and~\ref{sec:ice} (\DiagHours{} and \IceDiagHours{} GPU-hours).
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that the paper does not include experiments.

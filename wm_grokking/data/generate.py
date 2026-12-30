@@ -47,6 +47,7 @@ from typing import Any
 import numpy as np
 
 from wm_grokking.envs import life as L
+from wm_grokking.envs import iceworld as I
 from wm_grokking.envs import pushworld as P
 
 from .episode_io import make_episode
@@ -251,14 +252,14 @@ class LifeSpec:
         }
 
 
-def effective_repeat(r: Rollouts) -> dict:
+def effective_repeat(r: Rollouts, transition) -> dict:
     """P(a_t == a_{t-1}) over moving steps t >= 1 not right after a bump: overall,
     and where the heading move a_{t-1} is still free."""
     s, a = r.states, r.actions
     b, t = a.shape
     moved = (s[:, 1:] != s[:, :-1]).any(axis=(2, 3))
     cur = s[:, 1:-1].reshape(-1, *s.shape[2:])
-    free = (P.transition(cur, a[:, :-1].reshape(-1)) != cur).any(axis=(1, 2)).reshape(b, t - 1)
+    free = (transition(cur, a[:, :-1].reshape(-1)) != cur).any(axis=(1, 2)).reshape(b, t - 1)
     ok = moved[:, 1:] & moved[:, :-1]  # a_t moves; step t-1 was not a bump
     same = a[:, 1:] == a[:, :-1]
     return {"all": round(float(same[ok].mean()), 4), "heading_free": round(float(same[ok & free].mean()), 4)}
@@ -407,7 +408,7 @@ class PushSpec:
                     # momentum: keep the previous move while it still moves the
                     # agent (prob. p_repeat); otherwise turn to another move that
                     # changes the state (bumping into walls is not a habit)
-                    nxt = P.transition(np.repeat(s[None], 4, 0), all_a)
+                    nxt = self.transition(np.repeat(s[None], 4, 0), all_a)
                     moving = allowed[(nxt[allowed] != s).any(axis=(1, 2))]
                     pool = moving if len(moving) else allowed
                     others = pool[pool != prev]
@@ -435,7 +436,7 @@ class PushSpec:
                         a = int(rng.choice(allowed))
                 if not keep_heading:
                     prev = a
-                s = P.transition(s, a)
+                s = self.transition(s, a)
                 actions[i, t], states[i, t + 1] = a, s
         return Rollouts(states, actions), ok
 
@@ -473,7 +474,7 @@ class PushSpec:
             "box_onto_target_steps": int(onto.sum()),
             "episodes_solved": int(P.is_solved(train.states).any(1).sum()),
             "distinct_local_configs": int(len(train_keys["config"])),
-            **({"effective_repeat": effective_repeat(train)} if self.policy == "habit" else {}),
+            **({"effective_repeat": effective_repeat(train, self.transition)} if self.policy == "habit" else {}),
         }
 
     def check_holdout(self, keys: dict[str, np.ndarray]) -> list[str]:
@@ -569,7 +570,23 @@ class PushSpec:
         }
 
 
-Spec = LifeSpec | PushSpec
+@dataclass
+class IceSpec(PushSpec):
+    """Push-world's layouts, collector and hold-out with the Ice-world rule
+    (pushed boxes slide). Only the habit collector: steering plans single-cell pushes."""
+
+    name = "iceworld"
+
+    def __post_init__(self) -> None:
+        if self.policy != "habit":
+            raise ValueError(f"Ice-world data uses the habit collector, got policy {self.policy!r}")
+        super().__post_init__()
+
+    def transition(self, s: np.ndarray, a: np.ndarray) -> np.ndarray:
+        return I.transition(s, a)
+
+
+Spec = LifeSpec | PushSpec | IceSpec
 
 
 # ==========================================================================
@@ -860,6 +877,8 @@ def spec_from_manifest(manifest: dict) -> Spec:
         cfg["holdout3"] = tuple(cfg.get("holdout3", ()))
         return LifeSpec(**cfg)
     cfg["holdout"] = tuple(tuple(int(v) for v in c) for c in cfg["holdout"])
+    if manifest["env"] == "iceworld":
+        return IceSpec(**cfg)
     return PushSpec(**cfg)
 
 
@@ -869,21 +888,21 @@ def make_spec(env: str, args: argparse.Namespace | None = None) -> Spec:
         if args is not None and args.life_holdout3:
             hold = tuple(int(c) for c in args.life_holdout3.split(","))
         return LifeSpec(steps=getattr(args, "steps", 32) or 32, holdout3=hold)
-    if env == "pushworld":
+    if env in ("pushworld", "iceworld"):
         levels = None
         if args is not None and args.boxoban:
             levels = P.load_boxoban_levels(args.boxoban)
-        return PushSpec(steps=getattr(args, "steps", 32) or 32, levels=levels,
+        return (IceSpec if env == "iceworld" else PushSpec)(steps=getattr(args, "steps", 32) or 32, levels=levels,
                         policy=getattr(args, "policy", "steer") or "steer",
                         p_repeat=getattr(args, "p_repeat", 0.97),
                         p_bump=getattr(args, "p_bump", 0.0),
                         bump_mode=getattr(args, "bump_mode", "repeat") or "repeat")
-    raise ValueError(f"Unknown env {env!r}; choose life or pushworld.")
+    raise ValueError(f"Unknown env {env!r}; choose life, pushworld or iceworld.")
 
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--env", required=True, choices=["life", "pushworld"])
+    ap.add_argument("--env", required=True, choices=["life", "pushworld", "iceworld"])
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--steps", type=int, default=32)

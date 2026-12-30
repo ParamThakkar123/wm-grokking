@@ -208,6 +208,9 @@ for p in 0.5 0.997; do for wd in 0 1; do
     --wd $wd --lr 3e-4 --out runs/gate_dreamer3_r${p}_b0.5_K4_n1000_wd${wd} --device cuda --resume
 done; done
 python -m wm_grokking.common_swap runs/gate_dreamer3_* --sets data/habit/push_r0.5_b0.5 data/habit/push_r0.997_b0.5
+# Ice-world (boxes slide until stopped): data, 12 CNN runs, shared swaps and the per-class planning audit
+bash scripts/gen_ice_data.sh
+bash scripts/gate_ice.sh
 # Planning re-scored on 200 levels for the K = 4 runs
 for r in runs/gate_cnn_r{0.5,0.9,0.997}_b0.5_K4_n1000_wd0.1{,_s1,_s2}; do
   python -m wm_grokking.analyze $r --planning 200 --tag p200 --plan-only --steps 700:20001

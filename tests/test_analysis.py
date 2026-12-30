@@ -35,14 +35,14 @@ def test_pull_is_undone_by_a_push():
 
 
 def test_planning_set_and_planners():
-    ps = PL.make_planning_set(8, seed=1)
+    ps = PL.make_planning_set(8, "pushworld", seed=1)
     assert ((ps.optimal >= 4) & (ps.optimal <= 12)).all()
     for g in ps.levels:
         P.validate_state(g)
         assert not P.is_solved(g)
-    exact = PL.evaluate_planning(PL.exact_step, ps)
+    exact = PL.evaluate_planning(PL.exact_step("pushworld"), ps, "pushworld")
     assert exact == {"plan_found": 1.0, "plan_success": 1.0, "plan_length_ratio": 1.0}
-    copy = PL.evaluate_planning(lambda s, a: s.copy(), ps)
+    copy = PL.evaluate_planning(lambda s, a: s.copy(), ps, "pushworld")
     assert copy["plan_success"] == 0.0
 
 
@@ -50,14 +50,14 @@ def test_planning_with_path_history_exposes_a_habit():
     """With history the planner shows the model the heading its path built up:
     the exact rule still solves every level, a model that keeps the agent's
     previous move whenever it sees one plans well only from still contexts."""
-    ps = PL.make_planning_set(8, seed=1)
+    ps = PL.make_planning_set(8, "pushworld", seed=1)
     shapes = []
 
     def exact_hist(ctx, a):
         shapes.append(ctx.shape[1:])
         return P.transition(ctx[:, -1], a)
 
-    res = PL.evaluate_planning(exact_hist, ps, history=4)
+    res = PL.evaluate_planning(exact_hist, ps, "pushworld", history=4)
     assert res == {"plan_found": 1.0, "plan_success": 1.0, "plan_length_ratio": 1.0}
     assert set(shapes) == {(4, 10, 10)}
 
@@ -73,14 +73,14 @@ def test_planning_with_path_history_exposes_a_habit():
                 a[i] = hit[0]
         return P.transition(ctx[:, -1], a)
 
-    assert PL.evaluate_planning(habit, ps)["plan_success"] == 1.0
-    assert PL.evaluate_planning(habit, ps, history=4)["plan_success"] < 0.5
+    assert PL.evaluate_planning(habit, ps, "pushworld")["plan_success"] == 1.0
+    assert PL.evaluate_planning(habit, ps, "pushworld", history=4)["plan_success"] < 0.5
 
 
 def test_planning_excludes_training_walls():
-    ps = PL.make_planning_set(3, seed=2)
+    ps = PL.make_planning_set(3, "pushworld", seed=2)
     walls = {(g == P.WALL).tobytes() for g in ps.levels}
-    ps2 = PL.make_planning_set(3, seed=2, exclude_layouts=walls)
+    ps2 = PL.make_planning_set(3, "pushworld", seed=2, exclude_layouts=walls)
     assert not walls & {(g == P.WALL).tobytes() for g in ps2.levels}
 
 

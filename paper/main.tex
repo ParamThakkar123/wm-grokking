@@ -33,6 +33,7 @@
 \input{../results/paper/measures.tex}
 \input{../results/paper/compute.tex} % python -m wm_grokking.compute_results
 \input{../results/paper/plan_diag.tex} % python -m wm_grokking.plan_diag_results
+\input{../results/paper/ice.tex} % python -m wm_grokking.ice_results
 % Per-class planning table: mean over seeds with the range.
 \newcommand{\dgr}[3]{\csname Diag#1#2#3\endcsname\ifnum\csname Diag#1#2#3Min\endcsname=\csname Diag#1#2#3Max\endcsname\relax\else\,{\scriptsize(\csname Diag#1#2#3Min\endcsname--\csname Diag#1#2#3Max\endcsname)}\fi}
 \newcommand{\dgrow}[3]{#1 & \dgr{#2}{#3}{Plan} & \dgr{#2}{#3}{Blocked} & \dgr{#2}{#3}{Push} & \dgr{#2}{#3}{Walk} & \dgr{#2}{#3}{Both}\\}
@@ -82,7 +83,12 @@ queries about blocked moves and pushes, they solve \DiagAtNinetyEightBothLo--\Di
 on average for each habit strength. On its training layouts the world model of
 DreamerV3 shows the habit phase, more slowly, and learns blocked moves slowly: after
 \DreamerStrongLastStep{} steps it still follows a strong habit on
-\DreamerStrongTrainHabit\% of swaps. One-step held-out accuracy, the usual
+\DreamerStrongTrainHabit\% of swaps. In a second grid world where pushed boxes slide,
+all three findings repeat and planning lags further: at 98\% held-out accuracy the best
+run solves \IcePlanAtNinetyEightAllMax\% of new levels, and with the true rule for
+blocked moves and pushes models solve
+\IceDiagAtNinetyEightBothLo--\IceDiagAtNinetyEightBothHi\% on average for each habit
+strength. One-step held-out accuracy, the usual
 world-model metric, says little about either the action or planning. A data
 collector that never bumps into obstacles gives the model no blocked moves to
 learn from, and its plans walk through walls; we show what to measure instead.
@@ -148,6 +154,9 @@ immovable box, and the correct prediction is that nothing changes.}\label{fig:ov
   (Appendix~\ref{app:transformer}), and the habit phase and slowly learned blocked
   moves in the world model of DreamerV3, on its training layouts
   (Section~\ref{sec:dreamer}).
+\item The habit phase, the late blocked moves and the planning lag all repeat in a
+  second environment where pushed boxes slide; there the planning gap is larger and lies
+  mostly in pushes (Section~\ref{sec:ice}).
 \item A practical point for data collection: with a collector that never bumps into
   obstacles, every model we trained, CNN or transformer, got \NoBumpBlockedMax\% of
   blocked moves right and solved at most \NoBumpPlanMax\% of levels; correcting
@@ -211,7 +220,8 @@ test.
 \paragraph{Environment.} Push-world is Sokoban on $10\times10$ grids with two boxes,
 walls at density 0.12, four moves and no pulls; the agent pushes at most one box, and
 off-grid counts as wall. Every transition is exact, so a predicted grid is either
-right or wrong.
+right or wrong. Section~\ref{sec:ice} repeats the main runs in Ice-world, where pushed
+boxes slide.
 
 \paragraph{Data collector with a habit.} The agent keeps its previous move with
 probability $\prep$ while that move still moves it, and otherwise turns to another
@@ -543,6 +553,50 @@ does not show this either: on held-out episodes of the training layouts the
 strong-habit model predicts \DreamerStrongSameGrid\% of grids exactly, the weak-habit
 one \DreamerWeakSameGrid\%.
 
+\subsection{A second environment: boxes that slide}\label{sec:ice}
+Ice-world keeps Push-world's grids, cells, moves and collector and changes one rule: a
+pushed box slides until the cell ahead of it is a wall, another box or off the grid
+(targets do not stop it), while the agent still moves one cell. A push can thus change
+cells far from the agent, and where the box stops depends on the whole row or column.
+Pushes are \IceStrongPushShare\% of training moves, blocked moves \IceStrongBlockedShare\%,
+and repeats \IceWeakRepeatShare\% and \IceStrongRepeatShare\% at $\prep=0.5$ and 0.997.
+A slide cannot be played backwards, so planning levels are built forwards: from a layout
+without targets we search breadth-first and place the targets under the boxes of a state
+4--12 moves away in which both boxes have moved; the exact rule solves all 50. We train
+the same CNN with the same settings at $\prep=0.5$ and 0.997, with $K=4$ and $K=1$, 3 seeds
+each, and score swaps on shared sets drawn from Ice-world data (Table~\ref{tab:ice}).
+
+\begin{table}[t]\centering\small
+\resizebox{\linewidth}{!}{\input{../results/paper/ice_table.tex}}
+\caption{Ice-world, with the definitions of Table~\ref{tab:main}. The last two columns are
+at the first checkpoint with 98\% held-out accuracy: planning as trained, and with the
+true rule answering the planner's queries about blocked moves and pushes ($K=4$ only).}
+\label{tab:ice}
+\end{table}
+
+All three findings repeat. With strong habits the model reaches \IceStrongBlindHeldout\%
+held-out accuracy (range \IceStrongBlindHeldoutMin--\IceStrongBlindHeldoutMax\%) while
+getting under 5\% of moving swaps right, and follows the habit on up to
+\IceStrongPeakHabit\% of swaps, against \IceWeakPeakHabit\% with weak habits; moving swaps
+are right $\ge 95\%$ of the time from step \IceStrongSwitch{} and \IceWeakSwitch{}
+respectively. Blocked swaps over steps 1k--3k are \IceWeakBlockedEarly\% (weak) and
+\IceStrongBlockedEarly\% (strong) with $K=4$, against \IceWeakKOneBlockedEarly\% and
+\IceStrongKOneBlockedEarly\% with $K=1$. Planning lags further than in Push-world: every
+run reaches 98\% held-out accuracy by step \IceStepAtNinetyEightMax, and at that first
+checkpoint the best run solves \IcePlanAtNinetyEightAllMax\% of new levels, and over steps 8k--20k planning is \IceWeakPlanLate\% and
+\IceStrongPlanLate\% (Push-world: \WeakPlanLate\% and \StrongPlanLate\%). The $K=1$ models,
+which get nearly all blocked swaps right, plan no better (\IceWeakKOnePlanLate\% and
+\IceStrongKOnePlanLate\%). The per-class audit places the gap on pushes. At the first
+checkpoint with 98\% held-out accuracy, the true rule for pushes alone gives
+\IceDiagWeakAtNinetyEightPush\% (weak) and \IceDiagStrongAtNinetyEightPush\% (strong), for
+blocked moves alone \IceDiagWeakAtNinetyEightBlocked\% and
+\IceDiagStrongAtNinetyEightBlocked\%, for plain moves \IceDiagWeakAtNinetyEightWalk\% and
+\IceDiagStrongAtNinetyEightWalk\%, and
+for both blocked moves and pushes \IceDiagAtNinetyEightBothLo--\IceDiagAtNinetyEightBothHi\%.
+When the rare transition carries more of the dynamics, held-out accuracy hides more:
+pushes are a small share of held-out transitions, but every plan that moves a box
+depends on predicting where it stops.
+
 \section{What to measure}\label{sec:measure}
 For world models trained on agent data, one-step accuracy on held-out data from the
 same agent is a weak signal: it is high while the model follows the agent's habit,
@@ -554,17 +608,18 @@ good overall number. Second, the collector's coverage matters more than its habi
 for planning: a collector that never bumps into obstacles gives the model no example
 of a blocked move at all. Third, to find out why planning fails, plan again with the
 true rule answering one kind of transition at a time. In our runs this placed almost
-the whole planning gap on blocked moves and pushes (Section~\ref{sec:planning}), which
+the whole planning gap on blocked moves and pushes (Sections~\ref{sec:planning} and~\ref{sec:ice}), which
 neither held-out accuracy nor the swap probe showed; like the probe, it is cheap when
 the simulator is available.
 
 We also asked which training-time measure follows planning success, over the \MeasNRuns{} CNN runs with $K=4$ (all data variants, weight decays and data sizes; \MeasNCheckpoints{} checkpoints from step \MeasMinStep; Spearman correlation). None is a usable stand-in. Held-out accuracy is at least \MeasHigh\% at \MeasHeldOutNHigh{} of these checkpoints, where planning ranges from \MeasHeldOutPlanMin\% to \MeasHeldOutPlanMax\%; its correlation with planning (\MeasHeldOutRho{} pooled over runs, \MeasHeldOutMedianRho{} within runs) comes from differences above \MeasHigh\%. Blocked swaps on the shared sets correlate about as well within runs (\MeasSharedBlockedMedianRho) but not across runs (\MeasSharedBlockedRho{} pooled), and where they are at least \MeasHigh\% planning still ranges from \MeasSharedBlockedPlanMin\% to \MeasSharedBlockedPlanMax\%. Training time alone gives \MeasStepMedianRho{} within runs, so most of the within-run agreement is shared progress over training.
 
 \section{Limitations}
-One environment, small and fully observable, with exact discrete rules; the model
+Two environments that share cells, moves and collector and differ in one rule, both
+small and fully observable, with exact discrete rules; the model
 reads the exact state, so it has no perception problem. One architecture in the main
-results (a CNN); a transformer, with one seed per setting, is in
-Appendix~\ref{app:transformer}. Three CNN seeds per setting (two in the data-size runs), 50 planning levels
+results (a CNN, the only model trained in Ice-world); a transformer, with one seed
+per setting, is in Appendix~\ref{app:transformer}. Three CNN seeds per setting (two in the data-size runs), 50 planning levels
 (200 when re-scoring the $K=4$ runs, which changes little), and planning success varies by tens of points between neighbouring checkpoints. Path history is only one way to give the
 planner a heading; a planner that also replays real past frames may differ. Our standard world model is one DreamerV3 configuration, one seed per
 setting, and at our data size it does not generalise to new levels, so for it
@@ -762,9 +817,11 @@ is the exception: its \DiagNCheckpoints{} checkpoints took \DiagHours{} GPU-hour
 logged. A 20k-step CNN run trained in \ComputeCnnMinutesMin--\ComputeCnnMinutesMax{}
 minutes (median \ComputeCnnMinutesMedian, \ComputeNCnnFull{} runs), a transformer run in
 \ComputeTfHoursMin{} and \ComputeTfHoursMax{} hours, and a DreamerV3 run in
-\ComputeDreamerHoursMin--\ComputeDreamerHoursMax{} hours. The \ComputeNMain{} runs of
+\ComputeDreamerHoursMin--\ComputeDreamerHoursMax{} hours; an Ice-world CNN run trained in
+\ComputeIceMinutesMin--\ComputeIceMinutesMax{} minutes, and the Ice-world planning audit took
+\IceDiagHours{} GPU-hours as logged. The \ComputeNMain{} runs of
 the main experiments (\ComputeNCnn{} CNN, \ComputeNTf{} transformer, \ComputeNDreamer{}
-DreamerV3) took \ComputeMainHours{} GPU-hours and the \ComputeNPilots{} pilot runs of
+DreamerV3, \ComputeNIce{} CNN in Ice-world) took \ComputeMainHours{} GPU-hours and the \ComputeNPilots{} pilot runs of
 Appendices~\ref{app:nobump} and~\ref{app:transformer} \ComputePilotHours{} GPU-hours. The project
 also used \ComputeNOther{} GPU runs that the paper does not report (an unfinished
 transformer seed, a transformer pilot stopped early, a CNN pilot on 300 episodes, and two pilots on another

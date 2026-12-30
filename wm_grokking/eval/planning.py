@@ -1,10 +1,13 @@
-"""Step 6: planning with the world model on new Push-world layouts.
+"""Step 6: planning with the world model on new box-world layouts.
 
-Levels: a fresh random layout is solved by construction (every box on a
-target), then played backwards with random *pulls* (the agent steps away and
-drags a box behind it along). Every pull is undone by a push, so the level is
-solvable; its optimal solution length is then found by exact BFS. Layouts are
-fresh random draws, checked against the training layouts.
+Push-world levels: a fresh random layout is solved by construction (every box
+on a target), then played backwards with random *pulls* (the agent steps away
+and drags a box behind it along). Every pull is undone by a push, so the level
+is solvable. Ice-world levels (a slide has no single-step inverse) are built
+forwards: exact BFS from a random layout without targets, then the targets go
+under the boxes of a reachable state in which every box has moved. Either way
+the optimal solution length is then found by exact BFS. Layouts are fresh
+random draws, checked against the training layouts.
 
 Planner: breadth-first search over *imagined* transitions. Each depth expands
 every frontier state with all 4 actions in one batched model call; states are
@@ -21,6 +24,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from wm_grokking.envs import pushworld as P
+from wm_grokking.envs import rules
 
 StepFn = "callable (states (N,H,W) uint8, actions (N,)) -> next states (N,H,W)"
 
@@ -106,8 +110,51 @@ def bfs_plan(step, s0: np.ndarray, max_depth: int, max_nodes: int = 50_000,
     return None
 
 
-def exact_step(s: np.ndarray, a: np.ndarray) -> np.ndarray:
-    return P.transition(s, a)
+def exact_step(env: str):
+    """The exact rule of box world ``env`` as a planner step."""
+    return rules(env).transition
+
+
+def reachable(transition, s0: np.ndarray, max_depth: int, max_nodes: int) -> list[list[np.ndarray]]:
+    """States first reached at each depth 0..max_depth under ``transition``
+    (breadth-first, at most ``max_nodes`` states in all)."""
+    seen = {s0.tobytes()}
+    layers = [[s0]]
+    for _ in range(max_depth):
+        f = np.stack(layers[-1])
+        nxt = transition(np.repeat(f, 4, axis=0), np.tile(np.arange(4), len(f)))
+        new = []
+        for g in nxt:
+            k = g.tobytes()
+            if k not in seen and len(seen) < max_nodes:
+                seen.add(k)
+                new.append(g)
+        if not new:
+            break
+        layers.append(new)
+    return layers
+
+
+def ice_level(rng: np.random.Generator, size: int, n_boxes: int, wall_density: float,
+              min_len: int, max_len: int) -> np.ndarray | None:
+    """An Ice-world level whose targets lie under the boxes of a state reached in
+    ``min_len``..``max_len`` moves where every box has left its start cell; None
+    if the drawn layout has no such state."""
+    g = P.sample_layout(rng, (size, size), n_boxes, wall_density)
+    g = np.where(g == P.TARGET, P.FLOOR, g)
+    g = np.where(g == P.BOX_T, P.BOX, g)
+    g = np.where(g == P.AGENT_T, P.AGENT, g).astype(np.uint8)
+    start = g == P.BOX
+    layers = reachable(rules("iceworld").transition, g, max_len, 200_000)
+    goals = [s for d in range(min_len, len(layers)) for s in layers[d]
+             if not ((s == P.BOX) & start).any()]
+    if not goals:
+        return None
+    end = goals[int(rng.integers(len(goals)))] == P.BOX
+    level = g.copy()
+    level[end & (g == P.FLOOR)] = P.TARGET
+    level[end & (g == P.AGENT)] = P.AGENT_T
+    return level
 
 
 @dataclass
@@ -116,26 +163,32 @@ class PlanningSet:
     optimal: np.ndarray  # (N,) optimal number of moves
 
 
-def make_planning_set(n: int, seed: int = 0, min_len: int = 4, max_len: int = 12,
+def make_planning_set(n: int, env: str, seed: int = 0, min_len: int = 4, max_len: int = 12,
                       pulls: int = 30, size: int = 10, n_boxes: int = 2,
                       wall_density: float = 0.12,
                       exclude_layouts: set[bytes] | None = None) -> PlanningSet:
-    """Levels with optimal solutions of ``min_len``..``max_len`` moves."""
+    """Levels of box world ``env`` with optimal solutions of ``min_len``..``max_len`` moves."""
     rng = np.random.default_rng(seed)
     levels, optimal = [], []
     walls_seen: set[bytes] = set()
     while len(levels) < n:
-        g = solved_layout(rng, size, n_boxes, wall_density)
+        if env == "iceworld":
+            g = ice_level(rng, size, n_boxes, wall_density, min_len, max_len)
+            if g is None:
+                continue
+        else:
+            g = solved_layout(rng, size, n_boxes, wall_density)
         walls = (g == P.WALL).tobytes()
         if walls in walls_seen or (exclude_layouts and walls in exclude_layouts):
             continue
-        for _ in range(pulls):
-            moves = [m for m in (pull(g, d) for d in rng.permutation(4)) if m is not None]
-            if not moves:
-                break
-            dragging = [m for m in moves if (m != g).sum() == 3]  # agent + box moved
-            g = dragging[0] if dragging and rng.random() < 0.8 else moves[0]
-        plan = bfs_plan(exact_step, g, max_len, max_nodes=200_000)
+        if env == "pushworld":
+            for _ in range(pulls):
+                moves = [m for m in (pull(g, d) for d in rng.permutation(4)) if m is not None]
+                if not moves:
+                    break
+                dragging = [m for m in moves if (m != g).sum() == 3]  # agent + box moved
+                g = dragging[0] if dragging and rng.random() < 0.8 else moves[0]
+        plan = bfs_plan(exact_step(env), g, max_len, max_nodes=200_000)
         if plan is None or len(plan) < min_len:
             continue
         walls_seen.add(walls)
@@ -144,9 +197,10 @@ def make_planning_set(n: int, seed: int = 0, min_len: int = 4, max_len: int = 12
     return PlanningSet(np.stack(levels), np.array(optimal))
 
 
-def evaluate_planning(step, ps: PlanningSet, max_depth: int | None = None,
+def evaluate_planning(step, ps: PlanningSet, env: str, max_depth: int | None = None,
                       max_nodes: int = 50_000, history: int = 1) -> dict[str, float]:
-    """Plan with ``step`` (the model), execute in the real env. ``history``: see bfs_plan."""
+    """Plan with ``step`` (the model), execute in box world ``env``. ``history``: see bfs_plan."""
+    transition = rules(env).transition
     found, success, ratio = [], [], []
     for g, opt in zip(ps.levels, ps.optimal):
         plan = bfs_plan(step, g, max_depth or int(opt) + 4, max_nodes, history)
@@ -155,7 +209,7 @@ def evaluate_planning(step, ps: PlanningSet, max_depth: int | None = None,
         if plan is not None:
             s = g
             for a in plan:
-                s = P.transition(s, a)
+                s = transition(s, a)
                 if P.is_solved(s):
                     ok = True
                     break
