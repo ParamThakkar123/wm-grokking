@@ -174,11 +174,10 @@ def v3_tensors(batch: dict, action_dim: int, device: torch.device) -> tuple:
     obs = frames.transpose(0, 1).contiguous()
     acts = one_hot_actions(batch["actions"].long(), action_dim).float()  # (B, L-1, A)
     prev = torch.cat([torch.zeros_like(acts[:, :1]), acts], 1).transpose(0, 1)
-    zeros = torch.zeros(B, L - 1, device=device)
     first = torch.zeros(B, 1, device=device)
-    rew = batch.get("rewards", zeros).float()
+    rew = batch["rewards"].float()
     rewards = torch.cat([first, rew], 1).transpose(0, 1)
-    term = batch.get("terminated", zeros.bool()).float()
+    term = batch["terminated"].float()
     is_terminal = torch.cat([first, term], 1).transpose(0, 1)
     is_first = torch.zeros(L, B, device=device)
     is_first[0] = 1.0

@@ -101,16 +101,13 @@ def load_split(root: str | Path, split: str, limit: int | None = None) -> Split:
         full = _from_cache(cache, split, read_manifest(root)["index"][split])
         return full if limit is None else full.take(np.arange(min(limit, len(full))))
     sp = _load_files(root, split, None)
-    try:
-        arrays = {k: v for k, v in (("states", sp.states), ("actions", sp.actions),
-                                    ("rewards", sp.rewards), ("solved", sp.solved),
-                                    ("probe_mask", sp.probe_mask)) if v is not None}
-        tmp = cache.with_name(cache.name + f".{os.getpid()}.tmp")
-        with open(tmp, "wb") as fh:
-            np.savez(fh, **arrays)
-        tmp.replace(cache)
-    except OSError:
-        pass  # read-only data directory: just don't cache
+    arrays = {k: v for k, v in (("states", sp.states), ("actions", sp.actions),
+                                ("rewards", sp.rewards), ("solved", sp.solved),
+                                ("probe_mask", sp.probe_mask)) if v is not None}
+    tmp = cache.with_name(cache.name + f".{os.getpid()}.tmp")
+    with open(tmp, "wb") as fh:
+        np.savez(fh, **arrays)
+    tmp.replace(cache)
     return sp if limit is None else sp.take(np.arange(min(limit, len(sp))))
 
 

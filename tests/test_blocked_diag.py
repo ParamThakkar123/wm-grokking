@@ -337,35 +337,19 @@ def test_select_checkpoints_nearest():
     assert len(B.select_ckpts(names, [1000, 1100])) == 1  # same checkpoint twice: once
 
 
-def test_unreadable_checkpoints(habit_dir, tmp_path, monkeypatch):
+def test_unreadable_checkpoint_raises(habit_dir, tmp_path, monkeypatch):
     run = tmp_path / "bad"
     (run / "ckpt").mkdir(parents=True)
-    for s in (10, 20):
-        (run / "ckpt" / f"step_{s:08d}.pt").write_bytes(b"x")
+    (run / "ckpt" / "step_00000010.pt").write_bytes(b"x")
     (run / "config.json").write_text(json.dumps({"data": str(habit_dir), "history": 2}))
-    info = load_info(habit_dir)
 
-    def flaky(config, ckpt, info_, device, fail=("00000010",)):
-        if any(f in ckpt.name for f in fail):
-            raise RuntimeError("half written")
-        return M.exact_predictor(info_), int(ckpt.stem.split("_")[1])
+    def broken(config, ckpt, info_, device):
+        raise RuntimeError("half written")
 
-    monkeypatch.setattr(B, "_predictor", flaky)
-    B.main([str(run), "--sets", str(habit_dir), "--device", "cpu"])  # one bad checkpoint: skipped
-    assert len((run / "blocked_diag.jsonl").read_text().splitlines()) == 1
-    (run / "blocked_diag.jsonl").unlink()
-    # every checkpoint of one run bad: that run is skipped and listed, the others are still scored,
-    # and the exit status is non-zero
-    good = tmp_path / "good"
-    (good / "ckpt").mkdir(parents=True)
-    (good / "ckpt" / "step_00000030.pt").write_bytes(b"x")
-    (good / "config.json").write_text(json.dumps({"data": str(habit_dir), "history": 2}))
-    monkeypatch.setattr(B, "_predictor", lambda c, ck, *a: flaky(c, ck, *a, fail=("00000010", "00000020")))
-    with pytest.raises(SystemExit) as e:
-        B.main([str(run), str(good), "--sets", str(habit_dir), "--device", "cpu"])
-    assert e.value.code != 0
+    monkeypatch.setattr(B, "_predictor", broken)
+    with pytest.raises(RuntimeError):
+        B.main([str(run), "--sets", str(habit_dir), "--device", "cpu"])
     assert not (run / "blocked_diag.jsonl").exists()
-    assert len((good / "blocked_diag.jsonl").read_text().splitlines()) == 1
 
 
 def test_ksweep_header_has_turn_data_line():

@@ -38,7 +38,6 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
-import pickle
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -352,33 +351,21 @@ def main(argv: list[str] | None = None) -> None:
         tests[d] = sp.take([i for i, k in enumerate(wall_keys(sp)) if k not in seen])
 
     sets: dict = {}
-    failed: list[str] = []
     device = torch.device(args.device)
     for run, c in zip(runs, configs):
         info = load_info(c["data"])
         h = M.Hist(c.get("history", 1), info.n_actions)
-        rows, err = [], None
+        rows = []
         for ckpt in select_ckpts(list((run / "ckpt").glob("step_*.pt")), args.steps):
-            try:
-                pred, step = _predictor(c, ckpt, info, device)
-            except (RuntimeError, EOFError, OSError, pickle.UnpicklingError) as e:  # still being written
-                err = e
-                print(f"{run.name}: {ckpt.name} unreadable ({e.__class__.__name__}), skipped", flush=True)
-                continue
+            pred, step = _predictor(c, ckpt, info, device)
             row: dict = {"step": step}
             for d, sp in tests.items():
                 if (d, h.k) not in sets:
                     sets[d, h.k] = make_blocked_sets(sp, specs[d], h, info.n_actions, max_items=args.max_items)
                 row |= {f"{Path(d).name}/{k}": v for k, v in blocked_probe(sets[d, h.k], pred, h).items()}
             rows.append(row)
-        if not rows and err is not None:
-            print(f"{run.name}: every checkpoint unreadable ({err.__class__.__name__}), run skipped", flush=True)
-            failed.append(run.name)
-            continue
         (run / "blocked_diag.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
         print(f"{run.name}: {len(rows)} checkpoints", flush=True)
-    if failed:
-        raise SystemExit(f"unreadable runs: {', '.join(failed)}")
 
 
 if __name__ == "__main__":

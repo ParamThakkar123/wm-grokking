@@ -49,7 +49,7 @@ import numpy as np
 from wm_grokking.envs import life as L
 from wm_grokking.envs import pushworld as P
 
-from .episode_io import USING_TORCHWM, make_episode
+from .episode_io import make_episode
 
 SPLITS = ("train", "test_same", "test_new", "rule_probe", "replay")
 
@@ -830,7 +830,7 @@ def write_splits(spec: Spec, built: dict[str, Any], out_dir: str | Path, overwri
     index["rule_probe"] = _write_probes(spec, built["probes"], out / "rule_probe")
     manifest = {
         "env": spec.name,
-        "episode_writer": "simulusion.data.episode.Episode" if USING_TORCHWM else "fallback (same .npz layout)",
+        "episode_writer": "simulusion.data.episode.Episode",
         **built["report"],
         "index": index,
     }

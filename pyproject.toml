@@ -13,8 +13,8 @@ dependencies = ["numpy>=1.26", "gymnasium>=0.29"]
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 train = ["torch>=2.1"]  # models, train.py, eval/metrics.py
-# torchwm is installed separately (pip install -e ../torchwm); it is optional
-# for the envs and data generation, required only for wm_grokking.integration.
+# torchwm (simulusion) is installed separately (pip install -e ../torchwm) and is
+# required: data generation writes episodes with its Episode class.
 
 [tool.setuptools.packages.find]
 include = ["wm_grokking*"]

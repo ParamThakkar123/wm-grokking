@@ -3,9 +3,8 @@
 ICWM 2027 — *Do World Models Grok Physics?* Research code. Step 1: environments with exact
 rules, and train/test/probe splits with verified zero overlap.
 
-Nothing here modifies torchwm. The envs are plain Gymnasium. torchwm (`simulusion`) is needed
-only for `wm_grokking.integration`. When it is importable, `Episode` files are written by
-torchwm's own class; otherwise a fallback writes the identical `.npz` layout.
+Nothing here modifies torchwm. The envs are plain Gymnasium. torchwm (`simulusion`) is required:
+`Episode` files are written by its own class.
 
 ## Environments
 
@@ -225,8 +224,7 @@ The pilot runs on data without blocked moves (Appendix A) come from `scripts/pil
 ## Tests
 
 ```bash
-python -m pytest -q                                   # torchwm tests skip if simulusion is absent
-PYTHONPATH=../torchwm python -m pytest -q             # include torchwm integration
+PYTHONPATH=../torchwm python -m pytest -q             # simulusion must be importable
 ```
 
 Covered: Push-world steering (push from behind, walk round, raises box-onto-target rate); Life blinker, still lifes (including one across the wrap), glider with wrap-around,

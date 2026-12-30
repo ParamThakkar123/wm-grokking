@@ -31,10 +31,7 @@ PILOTS_REPORTED = ("pilot_habit_cnn_r0.5_K1_n1000_wd0.1", "pilot_habit_cnn_r0.97
 def logged(run: Path) -> dict | None:
     rows = []
     for line in (run / "metrics.jsonl").read_text().splitlines():
-        try:
-            r = json.loads(line)
-        except json.JSONDecodeError:
-            continue
+        r = json.loads(line)
         if "time_s" in r:
             rows.append((r["step"], r["time_s"]))
     if not rows:

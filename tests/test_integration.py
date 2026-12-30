@@ -1,13 +1,12 @@
-"""torchwm (simulusion) integration; skipped when simulusion is not importable."""
+"""torchwm (simulusion) integration."""
 
 import numpy as np
 import pytest
+import simulusion
 
-simulusion = pytest.importorskip("simulusion")
-
-from wm_grokking.envs import life as L  # noqa: E402
-from wm_grokking.envs import pushworld as P  # noqa: E402
-from wm_grokking.integration import register  # noqa: E402
+from wm_grokking.envs import life as L
+from wm_grokking.envs import pushworld as P
+from wm_grokking.integration import register
 
 
 @pytest.mark.parametrize("env_id,mod,shape", [("life", L, (64, 64)), ("pushworld", P, (60, 60))])

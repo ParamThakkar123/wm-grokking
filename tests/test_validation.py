@@ -1,6 +1,6 @@
 """Validation tier (step 5b): torchwm IRIS / Dreamer world models on our episodes.
 
-Skipped when simulusion (torchwm) is not importable. CPU only, tiny models.
+CPU only, tiny models.
 """
 
 import json
@@ -8,21 +8,18 @@ import json
 import numpy as np
 import pytest
 import torch
+from simulusion.data.folder import EpisodeFolder
+from simulusion.data.sequence import SequenceDataset
 
-pytest.importorskip("simulusion")
-
-from simulusion.data.folder import EpisodeFolder  # noqa: E402
-from simulusion.data.sequence import SequenceDataset  # noqa: E402
-
-from wm_grokking.data import generate as G  # noqa: E402
-from wm_grokking.data.dataset import load_info, load_split  # noqa: E402
-from wm_grokking.envs import life as L  # noqa: E402
-from wm_grokking.envs import pushworld as P  # noqa: E402
-from wm_grokking.eval import metrics as M  # noqa: E402
-from wm_grokking.train import select_train  # noqa: E402
-from wm_grokking.validation import run_torchwm as R  # noqa: E402
-from wm_grokking.validation import score as S  # noqa: E402
-from wm_grokking.validation.prepare import prepare_folder  # noqa: E402
+from wm_grokking.data import generate as G
+from wm_grokking.data.dataset import load_info, load_split
+from wm_grokking.envs import life as L
+from wm_grokking.envs import pushworld as P
+from wm_grokking.eval import metrics as M
+from wm_grokking.train import select_train
+from wm_grokking.validation import run_torchwm as R
+from wm_grokking.validation import score as S
+from wm_grokking.validation.prepare import prepare_folder
 
 SMALL = G.SplitSizes(n_train_layouts=12, seqs_per_layout=2, n_test_same=6,
                      n_test_new_layouts=6, n_replay=2)

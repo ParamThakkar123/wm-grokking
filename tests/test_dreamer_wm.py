@@ -4,15 +4,12 @@ import json
 
 import numpy as np
 import pytest
+from wm_grokking import common_swap
+from wm_grokking import dreamer_wm as D
+from wm_grokking.data import generate as G
+from wm_grokking.envs import pushworld as P
 
-pytest.importorskip("simulusion")
-
-from wm_grokking import common_swap  # noqa: E402
-from wm_grokking import dreamer_wm as D  # noqa: E402
-from wm_grokking.data import generate as G  # noqa: E402
-from wm_grokking.envs import pushworld as P  # noqa: E402
-
-from test_habits import SMALL  # noqa: E402
+from test_habits import SMALL
 
 
 @pytest.fixture(scope="module")

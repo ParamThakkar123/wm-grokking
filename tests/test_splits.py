@@ -131,7 +131,8 @@ def test_refuses_to_overwrite(built, tmp_path):
 
 
 def test_torchwm_episode_compat(built, tmp_path):
-    episode = pytest.importorskip("simulusion.data.episode")
+    from simulusion.data import episode
+
     spec, b = built
     out = G.write_splits(spec, b, tmp_path / "tw")
     f = sorted((out / "train").glob("*.npz"))[0]
